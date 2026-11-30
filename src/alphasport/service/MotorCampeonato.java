@@ -16,37 +16,49 @@ import alphasport.model.Partido;
 import alphasport.model.TipoFase;
 
 /**
- * Motor del campeonato: crea las fases, genera las rondas, decide quien
- * avanza y controla la edicion de partidos.
- *
- * El formato (logica.formatos) decide QUE fases tiene el torneo; el motor
- * sabe COMO se juega cada tipo de fase (liga, grupos, suizo, eliminatoria,
- * doble eliminacion).
+ * Championship engine: creates the phases, generates the rounds, decides who advances and controls match
+ * editing. The {@link FormatoCampeonato} decides which phases a tournament has; the engine knows how each phase
+ * type is played (league, groups, Swiss, knockout and double elimination), using {@link TablaPosiciones} and
+ * {@link GeneradorFixture}.
  */
 public class MotorCampeonato {
 
+    /** Bracket name of the winners side in double elimination. */
     public static final String LLAVE_GANADORES = "Ganadores";
+    /** Bracket name of the losers side in double elimination. */
     public static final String LLAVE_PERDEDORES = "Perdedores";
+    /** Bracket name of the grand final in double elimination. */
     public static final String LLAVE_GRAN_FINAL = "Gran final";
 
     private final Campeonato campeonato;
     private final TablaPosiciones tabla;
     private final FormatoCampeonato formato;
 
+    /**
+     * Creates the engine for a championship and its format.
+     *
+     * @param campeonato championship to drive
+     */
     public MotorCampeonato(Campeonato campeonato) {
         this.campeonato = campeonato;
         this.tabla = new TablaPosiciones(campeonato);
         this.formato = FormatoCampeonato.crear(campeonato.getFormato());
     }
 
+    /**
+     * Returns the championship driven by this engine.
+     *
+     * @return the championship
+     */
     public Campeonato getCampeonato() {
         return campeonato;
     }
 
     /**
-     * Campeon de cada division en una liga con divisiones: el primero de la tabla de cada una
-     * (posicion 0 = Liga A, que tambien es el campeon del torneo). Vacia si el torneo no ha
-     * terminado o no tiene divisiones.
+     * Returns the champion of each division of a league with divisions: the leader of each table, where index 0
+     * (Liga A) is also the tournament champion.
+     *
+     * @return the champions by division, or an empty list if the tournament has not finished or has no divisions
      */
     public ArrayList<Integer> campeonesPorDivision() {
         ArrayList<Integer> campeones = new ArrayList<>();
@@ -60,7 +72,11 @@ public class MotorCampeonato {
         return campeones;
     }
 
-    /** «Campeon: X» o, con divisiones, «Campeones: Liga A: X · Liga B: Y · ...». */
+    /**
+     * Describes the champion, or the champion of each division.
+     *
+     * @return {@code Campeón: X}, or {@code Campeones: Liga A: X · Liga B: Y · ...} with divisions
+     */
     public String textoCampeones() {
         ArrayList<Integer> porDivision = campeonesPorDivision();
         if (porDivision.isEmpty()) {
@@ -73,25 +89,39 @@ public class MotorCampeonato {
         return "Campeones: " + String.join(" · ", partes);
     }
 
-    /** true si el formato puede tener llaves; si no, la interfaz oculta la seccion «Llaves». */
+    /**
+     * Tells whether the format can have brackets; otherwise the screens hide the brackets section.
+     *
+     * @return {@code true} if brackets may exist
+     */
     public boolean usaLlaves() {
         return formato.usaLlaves();
     }
 
+    /**
+     * Returns the standings calculator of the championship.
+     *
+     * @return the standings calculator
+     */
     public TablaPosiciones getTabla() {
         return tabla;
     }
 
+    /**
+     * Returns the tournament rules.
+     *
+     * @return the configuration
+     */
     public ConfiguracionTorneo getConfiguracion() {
         return campeonato.getConfiguracion();
     }
 
-    // =====================================================================
-    //  INICIAR Y AVANZAR
-    // =====================================================================
     /**
-     * Genera la primera fase (fixture automatico). Lanza IllegalStateException
-     * con un mensaje para el usuario si algo no cumple las reglas.
+     * Generates the first phase with its automatic fixture.
+     *
+     * @return the message for the user
+     * @throws IllegalStateException with a message for the user if it already started, has fewer than two teams
+     *                               or the format rejects the configuration
      */
     public String iniciar() {
         if (campeonato.isIniciado()) {
@@ -110,8 +140,11 @@ public class MotorCampeonato {
     }
 
     /**
-     * Pasa a la siguiente ronda o fase cuando la actual esta completa.
-     * Si ya no hay mas fases, declara al campeon.
+     * Moves to the next round or phase once the current one is complete, or declares the champion when no phase
+     * is left.
+     *
+     * @return the message for the user
+     * @throws IllegalStateException with a message for the user if the championship cannot advance yet
      */
     public String avanzar() {
         if (!campeonato.isIniciado()) {
@@ -152,6 +185,12 @@ public class MotorCampeonato {
         return "Comienza la fase: " + siguiente.getNombre() + ".";
     }
 
+    /**
+     * Counts the unplayed matches of a phase.
+     *
+     * @param indiceFase phase index
+     * @return the pending matches
+     */
     public int contarPendientes(int indiceFase) {
         int pendientes = 0;
         for (Partido p : campeonato.partidosDeFase(indiceFase)) {
@@ -162,6 +201,12 @@ public class MotorCampeonato {
         return pendientes;
     }
 
+    /**
+     * Describes where the championship stands: not started, the current phase and round with its pending
+     * matches, or finished with its champion. The text matches the web version ({@code motor.js}).
+     *
+     * @return the state text
+     */
     public String describirEstado() {
         if (!campeonato.isIniciado()) {
             return "Sin iniciar: registre los equipos y pulse «Iniciar campeonato».";
@@ -174,7 +219,7 @@ public class MotorCampeonato {
         int pendientes = contarPendientes(indice);
         String texto = "Fase actual: " + fase.getNombre();
         if (fase.getTipo() != TipoFase.LIGA && fase.getTipo() != TipoFase.GRUPOS) {
-            texto += " · ronda " + ultimaRonda(indice); // mismo texto que la web sola (motor.js)
+            texto += " · ronda " + ultimaRonda(indice);
         }
         return texto + (pendientes > 0 ? " · " + (pendientes == 1 ? "1 partido pendiente" : pendientes + " partidos pendientes")
                 : " · completa: pulse «Cerrar ronda y avanzar»");
@@ -238,6 +283,12 @@ public class MotorCampeonato {
         }
     }
 
+    /**
+     * Returns the highest round generated in a phase.
+     *
+     * @param indiceFase phase index
+     * @return the last round number, or {@code 0} without matches
+     */
     public int ultimaRonda(int indiceFase) {
         int ronda = 0;
         for (Partido p : campeonato.partidosDeFase(indiceFase)) {
@@ -280,12 +331,12 @@ public class MotorCampeonato {
         return p;
     }
 
-    // =====================================================================
-    //  CREACION DE FASES (las usan los formatos)
-    // =====================================================================
     /**
-     * Ordena los equipos para el sorteo: al azar o por orden de registro
-     * (el primero registrado queda como cabeza de serie).
+     * Orders the teams for the draw, randomly with the championship seed or by registration order, so the first
+     * registered team is the top seed. Used by the formats when they create phases.
+     *
+     * @param equipos teams to seed
+     * @return the team ids, best seed first
      */
     public ArrayList<Integer> sembrar(List<Equipo> equipos) {
         ArrayList<Equipo> lista = new ArrayList<>(equipos);
@@ -299,6 +350,14 @@ public class MotorCampeonato {
         return ids;
     }
 
+    /**
+     * Creates a league phase.
+     *
+     * @param nombre     phase name
+     * @param ids        participating teams
+     * @param idaYVuelta whether each pair plays home and away
+     * @return the phase, not yet added to the championship
+     */
     public Fase crearFaseLiga(String nombre, List<Integer> ids, boolean idaYVuelta) {
         Fase fase = new Fase(nombre, TipoFase.LIGA);
         fase.setParticipantes(new ArrayList<>(ids));
@@ -306,6 +365,14 @@ public class MotorCampeonato {
         return fase;
     }
 
+    /**
+     * Creates a group phase.
+     *
+     * @param nombre     phase name
+     * @param grupos     teams of each group
+     * @param idaYVuelta whether each pair plays home and away
+     * @return the phase, not yet added to the championship
+     */
     public Fase crearFaseGrupos(String nombre, ArrayList<ArrayList<Integer>> grupos, boolean idaYVuelta) {
         Fase fase = new Fase(nombre, TipoFase.GRUPOS);
         fase.setGrupos(grupos);
@@ -317,8 +384,12 @@ public class MotorCampeonato {
     }
 
     /**
-     * Sorteo por bombos (como el Mundial): el bombo 1 tiene los mejores
-     * sembrados, el bombo 2 los siguientes... y cada grupo recibe uno de cada bombo.
+     * Draws the groups by pots, as in the World Cup: pot 1 holds the best seeds, pot 2 the next ones, and each
+     * group receives one team from each pot.
+     *
+     * @param sembrados      team ids, best seed first
+     * @param cantidadGrupos number of groups
+     * @return the teams of each group
      */
     public ArrayList<ArrayList<Integer>> repartirPorBombos(List<Integer> sembrados, int cantidadGrupos) {
         ArrayList<ArrayList<Integer>> grupos = new ArrayList<>();
@@ -339,8 +410,11 @@ public class MotorCampeonato {
     }
 
     /**
-     * Reparto en serpentina: con 8 equipos y 2 grupos queda
-     * A = 1, 4, 5, 8 y B = 2, 3, 6, 7 (como los cuadrangulares).
+     * Splits the teams in a snake pattern: with 8 teams and 2 groups, A = 1, 4, 5, 8 and B = 2, 3, 6, 7.
+     *
+     * @param sembrados      team ids, best seed first
+     * @param cantidadGrupos number of groups
+     * @return the teams of each group
      */
     public ArrayList<ArrayList<Integer>> repartirEnSerpentina(List<Integer> sembrados, int cantidadGrupos) {
         ArrayList<ArrayList<Integer>> grupos = new ArrayList<>();
@@ -356,6 +430,18 @@ public class MotorCampeonato {
         return grupos;
     }
 
+    /**
+     * Creates a knockout phase with its seeded bracket.
+     *
+     * @param nombre           phase name
+     * @param sembrados        team ids, best seed first
+     * @param idaYVuelta       whether ties are played over two legs
+     * @param finalUnica       whether the final is a single match
+     * @param ventajaDeportiva whether the better seed advances when a tie stays level without penalties, except
+     *                         in the final
+     * @param maxRondas        maximum rounds to play, or {@code 0} for all
+     * @return the phase, not yet added to the championship
+     */
     public Fase crearFaseEliminatoria(String nombre, List<Integer> sembrados, boolean idaYVuelta,
             boolean finalUnica, boolean ventajaDeportiva, int maxRondas) {
         Fase fase = new Fase(nombre, TipoFase.ELIMINATORIA);
@@ -369,8 +455,10 @@ public class MotorCampeonato {
     }
 
     /**
-     * En la primera ronda de una llave intenta que no se crucen dos equipos
-     * del mismo grupo, intercambiando rivales entre llaves.
+     * Tries to keep two teams of the same group apart in the first round by swapping opponents between ties.
+     *
+     * @param fase    knockout phase whose bracket is adjusted
+     * @param grupoDe team id to the group it came from
      */
     public void evitarCrucesMismoGrupo(Fase fase, HashMap<Integer, String> grupoDe) {
         ArrayList<Integer> cuadro = fase.getCuadro();
@@ -395,6 +483,14 @@ public class MotorCampeonato {
         }
     }
 
+    /**
+     * Creates a Swiss-system phase.
+     *
+     * @param nombre    phase name
+     * @param sembrados team ids, best seed first
+     * @param rondas    rounds to play, limited to the number of teams minus one
+     * @return the phase, not yet added to the championship
+     */
     public Fase crearFaseSuiza(String nombre, List<Integer> sembrados, int rondas) {
         Fase fase = new Fase(nombre, TipoFase.SUIZO);
         fase.setParticipantes(new ArrayList<>(sembrados));
@@ -402,6 +498,14 @@ public class MotorCampeonato {
         return fase;
     }
 
+    /**
+     * Creates a double-elimination phase.
+     *
+     * @param nombre      phase name
+     * @param sembrados   team ids, best seed first
+     * @param conReinicio whether the grand final is replayed if the losers' side winner wins it
+     * @return the phase, not yet added to the championship
+     */
     public Fase crearFaseDobleEliminacion(String nombre, List<Integer> sembrados, boolean conReinicio) {
         Fase fase = new Fase(nombre, TipoFase.DOBLE_ELIMINACION);
         fase.setParticipantes(new ArrayList<>(sembrados));
@@ -410,14 +514,24 @@ public class MotorCampeonato {
         return fase;
     }
 
-    // =====================================================================
-    //  TABLAS
-    // =====================================================================
+    /**
+     * Computes the standings of a whole phase.
+     *
+     * @param indiceFase phase index
+     * @return the sorted rows
+     */
     public ArrayList<FilaTabla> tablaDeFase(int indiceFase) {
         Fase fase = campeonato.getFases().get(indiceFase);
         return tabla.calcular(campeonato.partidosDeFase(indiceFase), fase.getParticipantes());
     }
 
+    /**
+     * Computes the standings of one group of a phase.
+     *
+     * @param indiceFase  phase index
+     * @param indiceGrupo group index, {@code 0} being group A
+     * @return the sorted rows
+     */
     public ArrayList<FilaTabla> tablaDeGrupo(int indiceFase, int indiceGrupo) {
         Fase fase = campeonato.getFases().get(indiceFase);
         String letra = Fase.letraGrupo(indiceGrupo);
@@ -434,6 +548,12 @@ public class MotorCampeonato {
         return filas;
     }
 
+    /**
+     * Extracts the team ids of some rows, keeping their order.
+     *
+     * @param filas standings rows
+     * @return the team ids
+     */
     public static ArrayList<Integer> ids(List<FilaTabla> filas) {
         ArrayList<Integer> ids = new ArrayList<>();
         for (FilaTabla f : filas) {
@@ -442,6 +562,12 @@ public class MotorCampeonato {
         return ids;
     }
 
+    /**
+     * Returns the winner of a phase according to its type.
+     *
+     * @param indiceFase phase index
+     * @return the winning team id, or {@code -1} if it is not decided
+     */
     public int ganadorDeFase(int indiceFase) {
         Fase fase = campeonato.getFases().get(indiceFase);
         switch (fase.getTipo()) {
@@ -459,9 +585,6 @@ public class MotorCampeonato {
         }
     }
 
-    // =====================================================================
-    //  TODOS CONTRA TODOS
-    // =====================================================================
     private void generarTodosContraTodos(int indiceFase, List<Integer> ids, String grupo, boolean idaYVuelta) {
         ArrayList<ArrayList<int[]>> jornadas = GeneradorFixture.todosContraTodos(ids, idaYVuelta);
         for (int j = 0; j < jornadas.size(); j++) {
@@ -472,16 +595,25 @@ public class MotorCampeonato {
         }
     }
 
-    // =====================================================================
-    //  ELIMINACION DIRECTA
-    // =====================================================================
+    /**
+     * Builds the key that identifies a knockout tie.
+     *
+     * @param indiceFase phase index
+     * @param ronda      round number
+     * @param numero     tie number within the round
+     * @return the key, such as {@code F1-R2-S0}
+     */
     public static String claveSerie(int indiceFase, int ronda, int numero) {
         return "F" + indiceFase + "-R" + ronda + "-S" + numero;
     }
 
     /**
-     * Equipos que juegan la ronda indicada, en orden de llave
-     * (posiciones 0-1 se enfrentan, 2-3 se enfrentan...).
+     * Lists the teams playing a round in bracket order: positions 0 and 1 meet, 2 and 3 meet, and so on.
+     *
+     * @param fase       knockout phase
+     * @param indiceFase phase index
+     * @param ronda      round number
+     * @return the team ids, with {@code -1} for undecided slots
      */
     public ArrayList<Integer> entrantesDeRonda(Fase fase, int indiceFase, int ronda) {
         if (ronda <= 1) {
@@ -491,7 +623,12 @@ public class MotorCampeonato {
     }
 
     /**
-     * Ganadores de cada llave de la ronda (-1 si esa llave aun no se define).
+     * Lists the winner of each tie of a round.
+     *
+     * @param fase       knockout phase
+     * @param indiceFase phase index
+     * @param ronda      round number
+     * @return the winners, with {@code -1} for ties not yet decided
      */
     public ArrayList<Integer> ganadoresDeRonda(Fase fase, int indiceFase, int ronda) {
         ArrayList<Integer> entrantes = entrantesDeRonda(fase, indiceFase, ronda);
@@ -517,6 +654,13 @@ public class MotorCampeonato {
         return entrantesDeRonda(fase, indiceFase, ronda).size() == 2;
     }
 
+    /**
+     * Returns the winner of a knockout phase, stopping at its maximum number of rounds.
+     *
+     * @param fase       knockout phase
+     * @param indiceFase phase index
+     * @return the winning team id, or {@code -1} if not decided
+     */
     public int ganadorEliminatoria(Fase fase, int indiceFase) {
         ArrayList<Integer> entrantes = fase.getCuadro();
         int ronda = 1;
@@ -530,6 +674,12 @@ public class MotorCampeonato {
         return entrantes.size() == 1 ? entrantes.get(0) : -1;
     }
 
+    /**
+     * Lists the matches of a tie, first leg first.
+     *
+     * @param clave tie key from {@link #claveSerie}
+     * @return the matches of the tie
+     */
     public ArrayList<Partido> partidosDeSerie(String clave) {
         ArrayList<Partido> serie = new ArrayList<>();
         for (Partido p : campeonato.getPartidos()) {
@@ -542,8 +692,14 @@ public class MotorCampeonato {
     }
 
     /**
-     * Ganador de una llave: marcador global, luego penales del ultimo
-     * partido y, si la fase lo permite, ventaja deportiva del mejor sembrado.
+     * Decides a tie: aggregate score, then the penalties of the last match and, if the phase allows it and it is
+     * not the final, the better seed.
+     *
+     * @param fase       knockout phase
+     * @param indiceFase phase index
+     * @param clave      tie key
+     * @param esFinal    whether the tie is the final
+     * @return the winning team id, or {@code -1} if a match is unplayed or the tie is still level
      */
     public int ganadorSerie(Fase fase, int indiceFase, String clave, boolean esFinal) {
         ArrayList<Partido> serie = partidosDeSerie(clave);
@@ -577,8 +733,13 @@ public class MotorCampeonato {
     }
 
     /**
-     * Indica si al guardar este partido hay que pedir penales: partido
-     * eliminatorio unico empatado, o vuelta con el global empatado.
+     * Tells whether saving this result requires penalties: a drawn single knockout match, or a second leg with a
+     * level aggregate.
+     *
+     * @param p              match being saved
+     * @param golesLocal     new home goals
+     * @param golesVisitante new away goals
+     * @return {@code true} if penalties must be recorded
      */
     public boolean requierePenales(Partido p, int golesLocal, int golesVisitante) {
         if (!p.isEliminatorio()) {
@@ -634,7 +795,7 @@ public class MotorCampeonato {
             int peor = (mejor == a) ? b : a;
             String clave = claveSerie(indiceFase, ronda, i / 2);
             if (idaYVuelta) {
-                // el mejor sembrado define de local en la vuelta
+                // The better seed plays the second leg at home.
                 Partido ida = nuevoPartido(indiceFase, peor, mejor, ronda, nombre + " (ida)");
                 ida.setPierna(1);
                 Partido vuelta = nuevoPartido(indiceFase, mejor, peor, ronda, nombre + " (vuelta)");
@@ -651,9 +812,6 @@ public class MotorCampeonato {
         }
     }
 
-    // =====================================================================
-    //  DOBLE ELIMINACION
-    // =====================================================================
     private HashMap<Integer, Integer> derrotas(Fase fase, int indiceFase) {
         HashMap<Integer, Integer> derrotas = new HashMap<>();
         for (int id : fase.getParticipantes()) {
@@ -669,10 +827,7 @@ public class MotorCampeonato {
         return derrotas;
     }
 
-    /**
-     * Ronda en la que cada equipo perdio por primera vez (para ordenar la
-     * llave de perdedores).
-     */
+    /** Returns the round in which each team first lost, used to order the losers' bracket. */
     private HashMap<Integer, Integer> rondaDePrimeraDerrota(int indiceFase) {
         HashMap<Integer, Integer> ronda = new HashMap<>();
         for (Partido p : campeonato.partidosDeFase(indiceFase)) {
@@ -688,8 +843,12 @@ public class MotorCampeonato {
     }
 
     /**
-     * Lista los equipos vivos de una llave: perdidas = 0 llave de ganadores,
-     * perdidas = 1 llave de perdedores.
+     * Lists the teams still alive on one side of a double-elimination bracket.
+     *
+     * @param fase       double-elimination phase
+     * @param indiceFase phase index
+     * @param perdidas   {@code 0} for the winners' side, {@code 1} for the losers' side
+     * @return the active teams with exactly that number of losses
      */
     public ArrayList<Integer> vivosDoble(Fase fase, int indiceFase, int perdidas) {
         HashMap<Integer, Integer> derrotas = derrotas(fase, indiceFase);
@@ -706,6 +865,13 @@ public class MotorCampeonato {
         return lista;
     }
 
+    /**
+     * Returns the champion of a double-elimination phase.
+     *
+     * @param fase       double-elimination phase
+     * @param indiceFase phase index
+     * @return the champion id, or {@code -1} if not decided
+     */
     public int campeonDoble(Fase fase, int indiceFase) {
         ArrayList<Integer> ganadores = vivosDoble(fase, indiceFase, 0);
         ArrayList<Integer> perdedores = vivosDoble(fase, indiceFase, 1);
@@ -736,7 +902,7 @@ public class MotorCampeonato {
             return;
         }
 
-        // Llave de ganadores
+        // 1. Winners' bracket.
         if (ganadores.size() > 1) {
             String nombre = ganadores.size() == 2 ? "Final de ganadores" : "Ronda " + ronda + " - Ganadores";
             ArrayList<Integer> orden = (ronda == 1) ? fase.getCuadro() : ganadores;
@@ -749,7 +915,7 @@ public class MotorCampeonato {
             }
         }
 
-        // Llave de perdedores: los que cayeron antes contra los que acaban de caer
+        // 2. Losers' bracket: teams that fell earlier face those that just fell.
         if (perdedores.size() > 1) {
             HashMap<Integer, Integer> caida = rondaDePrimeraDerrota(indiceFase);
             ArrayList<Integer> cuadro = fase.getCuadro();
@@ -772,9 +938,6 @@ public class MotorCampeonato {
         p.setEliminatorio(true);
     }
 
-    // =====================================================================
-    //  SISTEMA SUIZO
-    // =====================================================================
     private void generarRondaSuiza(Fase fase, int indiceFase, int ronda) {
         ArrayList<Integer> activos = new ArrayList<>();
         for (int id : fase.getParticipantes()) {
@@ -799,7 +962,7 @@ public class MotorCampeonato {
             enfrentados.add(claveCruce(p.getIdLocal(), p.getIdVisitante()));
         }
 
-        // Numero impar: descansa el peor ubicado que todavia no haya descansado
+        // 1. Odd number of teams: the lowest-ranked team that has not rested yet gets a bye.
         if (orden.size() % 2 == 1) {
             int descansa = orden.get(orden.size() - 1);
             for (int i = orden.size() - 1; i >= 0; i--) {
@@ -813,8 +976,9 @@ public class MotorCampeonato {
         }
 
         ArrayList<int[]> cruces = null;
+        // 2. Pairings: in the first round the top half of the draw faces the bottom half; later, repeat
+        // opponents are avoided when possible.
         if (ronda == 1) {
-            // primera ronda: la mitad de arriba del sorteo contra la de abajo
             cruces = new ArrayList<>();
             int mitad = orden.size() / 2;
             for (int i = 0; i < mitad; i++) {
@@ -824,7 +988,7 @@ public class MotorCampeonato {
             contadorBusqueda = 0;
             cruces = emparejarSinRepetir(orden, enfrentados);
             if (cruces == null) {
-                // no hay forma de evitar repetir rival: se emparejan en orden
+                // A repeat cannot be avoided, so teams are paired in table order.
                 cruces = new ArrayList<>();
                 for (int i = 0; i + 1 < orden.size(); i += 2) {
                     cruces.add(new int[]{orden.get(i), orden.get(i + 1)});
@@ -832,6 +996,7 @@ public class MotorCampeonato {
             }
         }
 
+        // 3. The team with fewer home matches plays at home.
         for (int[] cruce : cruces) {
             int local = cruce[0];
             int visitante = cruce[1];
@@ -846,8 +1011,8 @@ public class MotorCampeonato {
     private int contadorBusqueda;
 
     /**
-     * Empareja a cada equipo con el mejor ubicado posible que no haya
-     * enfrentado antes (busqueda con retroceso / backtracking).
+     * Pairs each team with the best-ranked team it has not met, by backtracking; gives up after 200 000 steps and
+     * returns {@code null}.
      */
     private ArrayList<int[]> emparejarSinRepetir(ArrayList<Integer> pendientes, HashSet<String> enfrentados) {
         if (pendientes.isEmpty()) {
@@ -878,12 +1043,9 @@ public class MotorCampeonato {
         return Math.min(a, b) + "-" + Math.max(a, b);
     }
 
-    // =====================================================================
-    //  EDICION DE PARTIDOS Y EQUIPOS
-    // =====================================================================
     /**
-     * "Huella" de lo que decide un partido: el orden de su tabla o el
-     * ganador de su llave. Si cambia, las rondas generadas despues quedan mal.
+     * Fingerprints what a match decides, its table order or the winner of its tie; if it changes, later rounds
+     * become wrong.
      */
     private String huella(Partido p) {
         int indice = p.getIndiceFase();
@@ -906,8 +1068,11 @@ public class MotorCampeonato {
     }
 
     /**
-     * true si aplicar los datos nuevos cambia quien avanza y ya existen
-     * rondas generadas despues de este partido.
+     * Tells whether applying the new data changes who advances while rounds after this match already exist.
+     *
+     * @param partido     stored match
+     * @param datosNuevos edited data
+     * @return {@code true} if later rounds would have to be discarded
      */
     public boolean afectaRondasPosteriores(Partido partido, Partido datosNuevos) {
         if (partido.getPaso() >= campeonato.getPasoActual()) {
@@ -923,8 +1088,12 @@ public class MotorCampeonato {
     }
 
     /**
-     * Guarda los cambios de un partido. Si deshacerPosteriores es true se
-     * borran las rondas/fases generadas despues para volver a generarlas.
+     * Applies the edited data to a match. Editing the last phase of a finished championship clears the champion,
+     * which is confirmed again by advancing.
+     *
+     * @param partido             stored match
+     * @param datosNuevos         edited data
+     * @param deshacerPosteriores whether to delete later rounds and phases so they are generated again
      */
     public void aplicarEdicion(Partido partido, Partido datosNuevos, boolean deshacerPosteriores) {
         if (deshacerPosteriores) {
@@ -932,10 +1101,15 @@ public class MotorCampeonato {
         }
         partido.copiarDatosDe(datosNuevos);
         if (campeonato.isTerminado() && partido.getIndiceFase() == campeonato.getFases().size() - 1) {
-            campeonato.setIdCampeon(Campeonato.SIN_CAMPEON); // se confirma de nuevo con "Avanzar"
+            campeonato.setIdCampeon(Campeonato.SIN_CAMPEON);
         }
     }
 
+    /**
+     * Deletes the matches and phases generated after a step and clears the champion.
+     *
+     * @param paso last step to keep
+     */
     public void deshacerDesdePaso(int paso) {
         campeonato.getPartidos().removeIf(p -> p.getPaso() > paso);
         campeonato.getFases().removeIf(f -> f.getPasoInicio() > paso);
@@ -943,14 +1117,25 @@ public class MotorCampeonato {
         campeonato.setIdCampeon(Campeonato.SIN_CAMPEON);
     }
 
+    /**
+     * Records a 3-0 walkover on a match that carries its own team ids.
+     *
+     * @param p         match to update
+     * @param idGanador team awarded the win
+     * @param motivo    text stored in the observations
+     */
     public static void darWalkover(Partido p, int idGanador, String motivo) {
         darWalkover(p, p.getIdLocal(), idGanador, motivo);
     }
 
     /**
-     * W.O. 3-0 a favor de {@code idGanador}. Se pasa el id del local aparte porque el editor trabaja
-     * sobre una COPIA de los datos del partido que no trae los ids de los equipos (antes se comparaba
-     * con el id 0 de la copia y los 3 goles siempre iban al visitante).
+     * Records a 3-0 walkover in favour of {@code idGanador}. The home id is passed separately because the editor
+     * works on a copy of the match data that has no team ids.
+     *
+     * @param p         match data to update
+     * @param idLocal   home team of the real match
+     * @param idGanador team awarded the win
+     * @param motivo    text stored in the observations
      */
     public static void darWalkover(Partido p, int idLocal, int idGanador, String motivo) {
         p.reiniciarResultado();
@@ -965,9 +1150,11 @@ public class MotorCampeonato {
     }
 
     /**
-     * Antes de iniciar el equipo se borra. Ya iniciado, el equipo se retira:
-     * sus partidos pendientes de la fase actual se dan por perdidos 0-3 (W.O.)
-     * y no se tiene en cuenta para nuevos emparejamientos.
+     * Removes a team before the start; after the start the team is withdrawn instead: its pending matches of the
+     * current phase are lost 0-3 by walkover and it is left out of new pairings.
+     *
+     * @param equipo team to remove or withdraw
+     * @return the message for the user
      */
     public String retirarEquipo(Equipo equipo) {
         if (!campeonato.isIniciado()) {
