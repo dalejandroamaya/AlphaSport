@@ -13,18 +13,23 @@ import alphasport.model.Partido;
 import alphasport.model.TipoFormato;
 
 /**
- * Prueba automatica del motor (no necesita JUnit): juega cientos de
- * campeonatos con resultados aleatorios en los 6 formatos y revisa que
- * siempre se llegue a un campeon sin errores. Tambien prueba los
- * desempates y la edicion de partidos.
+ * Automated test of the engine, needing no JUnit: it plays hundreds of
+ * championships with random results in the 6 formats and checks that
+ * a champion is always reached without errors. It also tests the
+ * tiebreakers and match editing.
  *
- * En NetBeans: clic derecho sobre este archivo > Run File (Shift + F6).
+ * In NetBeans: right-click this file > Run File (Shift + F6).
  */
 public class SimulacionFormatos {
 
     private static final Random azar = new Random(7);
     private static int fallos = 0;
 
+    /**
+     * Runs every simulation and check, and exits with status {@code 1} if any fails.
+     *
+     * @param args not used
+     */
     public static void main(String[] args) {
         int[] tamanos = {3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 16, 20, 24, 32, 36};
         for (TipoFormato formato : TipoFormato.values()) {
@@ -38,7 +43,8 @@ public class SimulacionFormatos {
                     }
                     String resultado = jugar(new MotorCampeonato(c), n);
                     if (resultado.startsWith("INVALIDO")) {
-                        continue; // esa combinacion de reglas no aplica para n equipos
+                        // That rule combination does not apply to n teams.
+                        continue;
                     }
                     total++;
                     if (resultado.startsWith("OK")) {
@@ -75,9 +81,7 @@ public class SimulacionFormatos {
         System.out.println(fallos == 0 ? "TODO BIEN" : "FALLOS: " + fallos);
     }
 
-    /* ---------------------------------------------------------------- fotos de jugadores y escudos */
-
-    /** Imagen de prueba como «data URL» (la forma en que la interfaz envia las fotos). */
+    /** Test image as a data URL, the way the interface sends photos. */
     private static String dataUrl(java.awt.image.BufferedImage img, String formato) throws Exception {
         java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(img, formato, b);
@@ -88,7 +92,7 @@ public class SimulacionFormatos {
         return javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(datos));
     }
 
-    /** Mitad izquierda roja y derecha azul (para ver hacia donde quedo girada). */
+    /** Left half red and right half blue, to see which way it was rotated. */
     private static java.awt.image.BufferedImage dosColores(int w, int h, int tipo) {
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, tipo);
         java.awt.Graphics2D g = img.createGraphics();
@@ -109,9 +113,9 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Fotos tipo cedula y escudos: formato final, recorte, transparencia, fotos de celular giradas,
-     * archivos que no son imagenes o demasiado grandes, permisos y que la foto viaje con el equipo
-     * al crear otro campeonato con los mismos equipos. Todo por ApiControlador, como la web y el escritorio.
+     * ID-style photos and crests: final format, crop, transparency, rotated phone photos, files that are not
+     * images or are too large, permissions, and the photo traveling with the team when another championship is
+     * created with the same teams. All through ApiControlador, like the web and the desktop.
      */
     private static void probarFotos() {
         boolean correcto;
@@ -119,7 +123,7 @@ public class SimulacionFormatos {
             alphasport.persistence.RepositorioFotosEnMemoria repo = new alphasport.persistence.RepositorioFotosEnMemoria();
             FotosService fotos = new FotosService(repo);
 
-            // 1) Formatos: cualquier foto queda en 240x320 (jugador) o 256x256 con transparencia (escudo).
+            // 1) Formats: any photo ends at 240x320 (player) or 256x256 with transparency (crest).
             String apaisada = dataUrl(dosColores(900, 300, java.awt.image.BufferedImage.TYPE_INT_RGB), "png");
             String alargada = dataUrl(dosColores(200, 1200, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg");
             java.awt.image.BufferedImage c1 = abrir(repo.leer(fotos.guardarJugador(apaisada)));
@@ -128,7 +132,7 @@ public class SimulacionFormatos {
                     dataUrl(dosColores(30, 20, java.awt.image.BufferedImage.TYPE_INT_RGB), "png"))));
             boolean formatos = c1.getWidth() == 240 && c1.getHeight() == 320 && c2.getWidth() == 240 && c2.getHeight() == 320
                     && chica.getWidth() == 240 && chica.getHeight() == 320;
-            // la apaisada se recorta al centro: queda mitad roja y mitad azul
+            // A landscape photo is cropped at the center: half red and half blue remain.
             formatos &= rojo(c1.getRGB(20, 160)) && azul(c1.getRGB(220, 160));
             java.awt.image.BufferedImage transparente = new java.awt.image.BufferedImage(400, 200, java.awt.image.BufferedImage.TYPE_INT_ARGB);
             java.awt.Graphics2D g = transparente.createGraphics();
@@ -136,10 +140,12 @@ public class SimulacionFormatos {
             g.fillOval(0, 0, 400, 200);
             g.dispose();
             java.awt.image.BufferedImage esc = abrir(repo.leer(fotos.guardarEscudo(dataUrl(transparente, "png"))));
-            boolean escudo = esc.getWidth() == 256 && esc.getHeight() == 256 && ((esc.getRGB(2, 2) >>> 24) == 0) // esquina transparente
-                    && ((esc.getRGB(128, 128) >> 8) & 0xFF) > 180;                                                   // centro verde
+            // Transparent corner.
+            boolean escudo = esc.getWidth() == 256 && esc.getHeight() == 256 && ((esc.getRGB(2, 2) >>> 24) == 0)
+                    // Green center.
+                    && ((esc.getRGB(128, 128) >> 8) & 0xFF) > 180;
 
-            // 2) Foto de celular con EXIF «girar 90°»: rojo (izquierda) debe quedar arriba.
+            // 2) Phone photo with EXIF «rotate 90°»: red (left) must end up on top.
             java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
             javax.imageio.ImageIO.write(dosColores(400, 300, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg", b);
             byte[] jpg = b.toByteArray();
@@ -153,7 +159,7 @@ public class SimulacionFormatos {
                     "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(conExif))));
             boolean exifBien = FotosService.orientacionExif(conExif) == 6 && rojo(girada.getRGB(120, 20)) && azul(girada.getRGB(120, 300));
 
-            // 3) Lo que no es una foto valida se rechaza.
+            // 3) Anything that is not a valid photo is rejected.
             String gigante = gigantePng(12000, 12000);
             String noImagen = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString("no soy una imagen".getBytes());
             String webp = "data:image/webp;base64," + java.util.Base64.getEncoder().encodeToString(
@@ -166,7 +172,7 @@ public class SimulacionFormatos {
                     && FotosService.esNombreValido("jugador-abcdef123456.jpg") && !FotosService.esNombreValido("../datos/campeonato.dat")
                     && fotos.leerGuardada("../campeonato.dat") == null;
 
-            // 4) Por la API, como la web y el escritorio.
+            // 4) Through the API, like the web and the desktop.
             CampeonatoService servicio = new CampeonatoService(
                     new alphasport.persistence.ArchivoRepositorioCampeonato(java.nio.file.Files.createTempDirectory("alphasport-fotos")),
                     new alphasport.persistence.ArchivoRepositorioHistorial(java.nio.file.Files.createTempDirectory("alphasport-fotos")));
@@ -188,17 +194,18 @@ public class SimulacionFormatos {
             String escudoLobos = lobos.getEscudo();
             boolean api1 = FotosService.esNombreValido(fotoAna) && lobos.getJugadores().get(1).getFoto().isEmpty()
                     && FotosService.esNombreValido(escudoLobos) && api.foto(fotoAna) != null && api.foto(escudoLobos) != null;
-            // editar el equipo reenviando los nombres conserva las fotos; un nombre inventado no se acepta
+            // Editing the team while resending the names keeps the photos; an invented name is rejected.
             j1.put("id", lobos.getJugadores().get(0).getId());
             j1.put("foto", fotoAna);
             j2.put("id", lobos.getJugadores().get(1).getId());
             j2.put("foto", "../../campeonato.dat");
             cuerpo.put("id", lobos.getId());
-            cuerpo.remove("escudo"); // sin «escudo» se deja como estaba
+            // Without «escudo» it stays as it was.
+            cuerpo.remove("escudo");
             api.ejecutar("equipo", cuerpo);
             boolean api2 = lobos.getJugadores().get(0).getFoto().equals(fotoAna) && lobos.getJugadores().get(1).getFoto().isEmpty()
                     && lobos.getEscudo().equals(escudoLobos);
-            // cambiar y quitar desde la alineacion o el equipo
+            // Change and remove from the line-up or the team.
             int idEquipo = lobos.getId();
             int idBeto = lobos.getJugadores().get(1).getId();
             api.ejecutar("jugador/foto", java.util.Map.of("equipo", idEquipo, "jugador", idBeto, "imagen", apaisada));
@@ -209,21 +216,22 @@ public class SimulacionFormatos {
             api.ejecutar("equipo/escudo", java.util.Map.of("id", idEquipo, "imagen", dataUrl(transparente, "png")));
             api3 &= rechaza(() -> api.ejecutar("jugador/foto", java.util.Map.of("equipo", idEquipo, "jugador", 9999, "imagen", apaisada)))
                     && rechaza(() -> api.ejecutar("jugador/foto", java.util.Map.of("equipo", idEquipo, "jugador", idBeto, "imagen", "data:image/png;base64,xx")));
-            // el JSON lleva la foto y el escudo
+            // The JSON carries the photo and the crest.
             @SuppressWarnings("unchecked")
             java.util.Map<String, Object> eqJson = ((List<java.util.Map<String, Object>>) api.consultar("estado").get("equipos")).get(0);
             @SuppressWarnings("unchecked")
             java.util.Map<String, Object> anaJson = ((List<java.util.Map<String, Object>>) eqJson.get("jugadores")).get(0);
             boolean json = fotoAna.equals(anaJson.get("foto")) && FotosService.esNombreValido((String) eqJson.get("escudo"));
-            // el visitante no puede cambiar fotos, pero si verlas; sin sesion no se ven
+            // A fan cannot change photos but can see them; without a session they are not shown.
             api.ejecutar("logout", java.util.Map.of());
-            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321")); // cuenta de prueba (aficionado)
+            // Test account (fan).
+            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321"));
             boolean permisos = rechaza(() -> api.ejecutar("jugador/foto", java.util.Map.of("equipo", idEquipo, "jugador", idBeto, "imagen", apaisada)))
                     && rechaza(() -> api.ejecutar("equipo/escudo", java.util.Map.of("id", idEquipo, "imagen", "")))
                     && api.foto(fotoAna) != null;
             api.ejecutar("logout", java.util.Map.of());
             boolean sinSesion = rechaza(() -> api.foto(fotoAna));
-            // un campeonato nuevo con los mismos equipos conserva fotos y escudos
+            // A new championship with the same teams keeps photos and crests.
             api.ejecutar("login", java.util.Map.of("usuario", "admin", "clave", "123"));
             servicio.crear("Fotos 2", TipoFormato.LIGA, cfg, true);
             alphasport.model.Equipo copia = servicio.getCampeonato().buscarEquipoPorNombre("Lobos");
@@ -245,7 +253,7 @@ public class SimulacionFormatos {
         System.out.println("Fotos de jugadores y escudos: " + (correcto ? "correcto" : "FALLO"));
     }
 
-    /** Una PNG que dice medir ancho x alto (solo la cabecera): no se debe intentar abrir. */
+    /** A PNG claiming width x height (header only): it must not be opened. */
     private static String gigantePng(int ancho, int alto) throws Exception {
         java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
         java.io.DataOutputStream d = new java.io.DataOutputStream(b);
@@ -260,7 +268,7 @@ public class SimulacionFormatos {
         return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(b.toByteArray());
     }
 
-    /** Reloj que la prueba puede adelantar (para el cierre de la votacion). */
+    /** Clock the test can move forward, for vote closing. */
     private static final class RelojPrueba extends java.time.Clock {
         long ahora = 1_800_000_000_000L;
 
@@ -286,24 +294,30 @@ public class SimulacionFormatos {
     }
 
     /**
-     * [REQ-07] Calificaciones: nota del sistema (base, goles, asistencias, tarjetas, valla invicta y goles
-     * recibidos del portero), limites 1.0 y 10.0, votos del publico solo mientras la votacion esta abierta y una
-     * vez por dispositivo, tiempo de votacion configurable y cierre manual, nota final hibrida redondeada a 1
-     * decimal, MVP, y que borrar el resultado descarte la votacion.
+     * [REQ-07] Ratings: system score (base, goals, assists, cards, clean sheet and goals conceded by the
+     * goalkeeper), limits 1.0 and 10.0, public votes only while the vote is open and once per device,
+     * configurable vote time and manual closing, hybrid final score rounded to 1 decimal, MVP, and that
+     * clearing the result discards the vote.
      */
     private static void probarCalificaciones() {
         boolean correcto;
         try {
-            // Reglas sueltas y limites.
+            // Single rules and limits.
             List<String> d = new ArrayList<>();
             ReglaPuntuacion nota = PuntuacionNotaPartido.REGLAS;
             boolean reglas = nota.puntuar(new DesempenoJugador(false, true, 0, 0, 0, 0, 0), d) == 6.0
-                    && nota.puntuar(new DesempenoJugador(false, true, 2, 1, 1, 0, 0), d) == 8.0     // 6 + 2 + 0.5 - 0.5
-                    && nota.puntuar(new DesempenoJugador(true, true, 0, 0, 0, 0, 0), d) == 7.5      // valla invicta
-                    && nota.puntuar(new DesempenoJugador(true, true, 0, 0, 0, 0, 3), d) == 5.1      // 6 - 0.9
-                    && nota.puntuar(new DesempenoJugador(false, true, 0, 0, 0, 3, 0), d) == 1.0     // 6 - 6 -> minimo 1.0
-                    && nota.puntuar(new DesempenoJugador(false, true, 6, 0, 0, 0, 0), d) == 10.0    // 6 + 6 -> maximo 10.0
-                    && PuntuacionNotaPartido.redondear((7.0 + 9.5) / 2) == 8.3;                    // 8.25 -> 8.3
+                    // 6 + 2 + 0.5 - 0.5
+                    && nota.puntuar(new DesempenoJugador(false, true, 2, 1, 1, 0, 0), d) == 8.0
+                    // Clean sheet.
+                    && nota.puntuar(new DesempenoJugador(true, true, 0, 0, 0, 0, 0), d) == 7.5
+                    // 6 - 0.9
+                    && nota.puntuar(new DesempenoJugador(true, true, 0, 0, 0, 0, 3), d) == 5.1
+                    // 6 - 6 -> minimum 1.0
+                    && nota.puntuar(new DesempenoJugador(false, true, 0, 0, 0, 3, 0), d) == 1.0
+                    // 6 + 6 -> maximum 10.0
+                    && nota.puntuar(new DesempenoJugador(false, true, 6, 0, 0, 0, 0), d) == 10.0
+                    // 8.25 -> 8.3
+                    && PuntuacionNotaPartido.redondear((7.0 + 9.5) / 2) == 8.3;
 
             RelojPrueba reloj = new RelojPrueba();
             CampeonatoService servicio = new CampeonatoService(
@@ -328,7 +342,7 @@ public class SimulacionFormatos {
             Partido p = c.getPartidos().get(0);
             List<alphasport.model.Jugador> loc = c.buscarEquipo(p.getIdLocal()).getJugadores();
             List<alphasport.model.Jugador> vis = c.buscarEquipo(p.getIdVisitante()).getJugadores();
-            // Local 2-0: el #9 marca los dos (el #8 asiste en uno), amarilla al #4, roja al #5.
+            // Home 2-0: #9 scores both (#8 assists one), yellow to #4, red to #5.
             Partido datos = new Partido();
             datos.copiarDatosDe(p);
             datos.setEstado(EstadoPartido.JUGADO);
@@ -347,21 +361,28 @@ public class SimulacionFormatos {
                     (lista, dorsal) -> lista.stream().filter(x -> x.dorsal() == dorsal).findFirst().orElseThrow();
             boolean sistema = p.getFinalizadoEn() == cierre && n.votacion() == CalificacionesPartido.Votacion.ABIERTA
                     && n.local().size() == 11 && n.visitante().size() == 11
-                    && de.apply(n.local(), 1).notaSistema() == 7.5        // portero, valla invicta
-                    && de.apply(n.local(), 9).notaSistema() == 8.0        // 6 + 2 goles
-                    && de.apply(n.local(), 8).notaSistema() == 6.5        // asistencia
-                    && de.apply(n.local(), 4).notaSistema() == 5.5        // amarilla
-                    && de.apply(n.local(), 5).notaSistema() == 4.0        // roja
-                    && de.apply(n.visitante(), 1).notaSistema() == 5.4    // portero: 2 goles recibidos
+                    // Goalkeeper, clean sheet.
+                    && de.apply(n.local(), 1).notaSistema() == 7.5
+                    // 6 + 2 goals.
+                    && de.apply(n.local(), 9).notaSistema() == 8.0
+                    // Assist.
+                    && de.apply(n.local(), 8).notaSistema() == 6.5
+                    // Yellow.
+                    && de.apply(n.local(), 4).notaSistema() == 5.5
+                    // Red.
+                    && de.apply(n.local(), 5).notaSistema() == 4.0
+                    // Goalkeeper: 2 goals conceded.
+                    && de.apply(n.visitante(), 1).notaSistema() == 5.4
                     && otrasReglas(c, p)
-                    && n.idMvp() == loc.get(8).getId();                   // el #9 (8.0) supera al portero (7.5)
+                    // #9 (8.0) beats the goalkeeper (7.5).
+                    && n.idMvp() == loc.get(8).getId();
             if (!sistema) {
                 System.out.println("  cierre=" + (p.getFinalizadoEn() == cierre) + " votacion=" + n.votacion() + " local="
                         + n.local().stream().map(x -> x.dorsal() + ":" + x.notaSistema()).toList() + " visitante="
                         + n.visitante().stream().map(x -> x.dorsal() + ":" + x.notaSistema()).toList() + " mvp=" + n.idMvp());
             }
 
-            // Votos: el #1 local recibe 10 y 9 desde dos dispositivos -> (7.5 + 9.5) / 2 = 8.5 y pasa a ser el MVP.
+            // Votes: home #1 gets 10 and 9 from two devices -> (7.5 + 9.5) / 2 = 8.5 and becomes the MVP.
             int portero = loc.get(0).getId();
             servicio.votacion().votarJugador(p.getId(), portero, 10, "dispositivo-A1");
             boolean repetido;
@@ -369,26 +390,30 @@ public class SimulacionFormatos {
                 servicio.votacion().votarJugador(p.getId(), portero, 3, "dispositivo-A1");
                 repetido = false;
             } catch (ReglaNegocioException e) {
-                repetido = true; // mismo dispositivo, mismo jugador, mismo partido
+                // Same device, same player, same match.
+                repetido = true;
             }
             CalificacionesPartido conVotos = servicio.votacion().votarJugador(p.getId(), portero, 9, "dispositivo-B2");
             CalificacionesPartido.Calificacion arquero = de.apply(conVotos.local(), 1);
             boolean hibrida = repetido && arquero.votos() == 2 && arquero.promedioPublico() == 9.5 && arquero.notaFinal() == 8.5
-                    && conVotos.idMvp() == portero && de.apply(conVotos.local(), 9).notaFinal() == 8.0 // sin votos = sistema
+                    // Without votes = system score.
+                    && conVotos.idMvp() == portero && de.apply(conVotos.local(), 9).notaFinal() == 8.0
                     && de.apply(servicio.votacion().calificaciones(p.getId(), "dispositivo-A1").local(), 1).miVoto() == 10;
 
-            // Valores fuera de rango y jugadores que no jugaron.
+            // Out-of-range values and players who did not play.
             boolean rango = rechaza(() -> servicio.votacion().votarJugador(p.getId(), portero, 11, "dispositivo-C3"))
                     && rechaza(() -> servicio.votacion().votarJugador(p.getId(), portero, 0, "dispositivo-C3"))
-                    && rechaza(() -> servicio.votacion().votarJugador(p.getId(), loc.get(13).getId(), 7, "dispositivo-C3")); // suplente sin jugar
+                    // Substitute who did not play.
+                    && rechaza(() -> servicio.votacion().votarJugador(p.getId(), loc.get(13).getId(), 7, "dispositivo-C3"));
 
-            // Varios votos a la vez: si uno no se acepta no se guarda ninguno.
+            // Several votes at once: if one is rejected none is stored.
             boolean varios = rechaza(() -> servicio.votacion().votarJugadores(p.getId(), java.util.Map.of(loc.get(8).getId(), 7, loc.get(13).getId(), 7), "dispositivo-D4"))
                     && rechaza(() -> servicio.votacion().votarJugadores(p.getId(), java.util.Map.of(), "dispositivo-D4"))
                     && p.getVotos().size() == 2
-                    && servicio.votacion().votacionesAbiertas().equals(List.of(p)); // el unico partido terminado
+                    // The only finished match.
+                    && servicio.votacion().votacionesAbiertas().equals(List.of(p));
 
-            // Tiempo configurable: 48 horas mueve el cierre; cerrar a mano lo adelanta; otro tiempo lo reabre.
+            // Configurable time: 48 hours moves the closing; closing by hand brings it forward; another time reopens it.
             final long hora = 60L * 60 * 1000;
             java.util.function.IntConsumer programar = horas -> {
                 Partido copia = new Partido();
@@ -406,26 +431,28 @@ public class SimulacionFormatos {
                     && rechaza(() -> programar.accept(0)) && rechaza(() -> programar.accept(ReglasVotacion.HORAS_MAXIMO + 1));
             reloj.ahora = cierre + 30 * hora;
             tiempo &= servicio.votacion().calificaciones(p.getId(), null).votacion() == CalificacionesPartido.Votacion.ABIERTA
-                    && rechaza(() -> programar.accept(12)) && p.getHorasVotacion() == 48; // 12 h ya habrian pasado
+                    // 12 h would have already passed.
+                    && rechaza(() -> programar.accept(12)) && p.getHorasVotacion() == 48;
             servicio.votacion().cerrarVotacion(p.getId());
             tiempo &= servicio.votacion().calificaciones(p.getId(), null).votacion() == CalificacionesPartido.Votacion.CERRADA
                     && servicio.votacion().calificaciones(p.getId(), null).cierraEn() == cierre + 30 * hora
                     && servicio.votacion().votacionesAbiertas().isEmpty()
                     && rechaza(() -> servicio.votacion().cerrarVotacion(p.getId()))
                     && rechaza(() -> servicio.votacion().votarJugador(p.getId(), loc.get(8).getId(), 8, "dispositivo-C3"));
-            programar.accept(48); // el mismo tiempo no la reabre
+            // The same time does not reopen it.
+            programar.accept(48);
             tiempo &= servicio.votacion().votacionesAbiertas().isEmpty();
             programar.accept(36);
             tiempo &= servicio.votacion().votacionesAbiertas().equals(List.of(p)) && p.getVotos().size() == 2 && p.getFinalizadoEn() == cierre;
 
-            // Vencido el tiempo la votacion se cierra sola y la nota queda como estaba.
+            // When time runs out the vote closes by itself and the score stays as it was.
             reloj.ahora = cierre + 36 * hora;
             tiempo &= servicio.votacion().votacionesAbiertas().isEmpty();
             CalificacionesPartido cerrada = servicio.votacion().calificaciones(p.getId(), null);
             boolean ventana = rechaza(() -> servicio.votacion().votarJugador(p.getId(), loc.get(8).getId(), 8, "dispositivo-C3"))
                     && cerrada.votacion() == CalificacionesPartido.Votacion.CERRADA && de.apply(cerrada.local(), 1).notaFinal() == 8.5;
 
-            // Corregir el resultado conserva la hora de cierre y los votos; borrarlo los descarta.
+            // Correcting the result keeps the closing time and the votes; clearing it discards them.
             Partido correccion = new Partido();
             correccion.copiarDatosDe(p);
             correccion.setGolesLocal(3);
@@ -436,7 +463,8 @@ public class SimulacionFormatos {
             borrado.reiniciarResultado();
             servicio.partidos().guardarPartido(p.getId(), borrado, false);
             boolean descarta = p.getFinalizadoEn() == 0 && p.getVotos().isEmpty() && p.getVotacionCerradaEn() == 0
-                    && p.getHorasVotacion() == 36 // la duracion se decide antes de jugar: no se borra
+                    // The duration is decided before playing: it is not cleared.
+                    && p.getHorasVotacion() == 36
                     && servicio.votacion().calificaciones(p.getId(), null).votacion() == CalificacionesPartido.Votacion.SIN_RESULTADO;
 
             correcto = reglas && sistema && hibrida && rango && varios && tiempo && ventana && conserva && descarta;
@@ -456,8 +484,8 @@ public class SimulacionFormatos {
     }
 
     /**
-     * [A5] Las reglas del partido las aplica el servicio, no la pantalla ni el controlador: un partido
-     * guardado directo por CampeonatoService tambien se revisa.
+     * [A5] The service applies the match rules, not the screen or the controller: a match saved straight
+     * through CampeonatoService is checked too.
      */
     private static void probarReglasPartido() {
         boolean correcto;
@@ -496,7 +524,7 @@ public class SimulacionFormatos {
             alphasport.model.Tarjeta tarde = new alphasport.model.Tarjeta(p.getIdLocal(), loc.get(2), alphasport.model.Tarjeta.AMARILLA, 0);
             tarde.setMinuto(ReglasPartido.MINUTO_MAXIMO + 1);
             minuto.setTarjetas(new ArrayList<>(List.of(tarde)), p.getIdLocal());
-            // Doble amarilla: la segunda es expulsion, en el servicio y no solo en la pantalla.
+            // Double yellow: the second one is a sending-off, in the service and not only on screen.
             java.util.function.Function<String[], Partido> conTarjetas = tipos -> {
                 Partido d = base.get();
                 ArrayList<alphasport.model.Tarjeta> lista = new ArrayList<>();
@@ -510,7 +538,8 @@ public class SimulacionFormatos {
             boolean dobleAmarilla = rechaza(() -> servicio.partidos().guardarPartido(p.getId(), conTarjetas.apply(new String[]{a, a}), false))
                     && rechaza(() -> servicio.partidos().guardarPartido(p.getId(), conTarjetas.apply(new String[]{a, a, a, r}), false))
                     && rechaza(() -> servicio.partidos().guardarPartido(p.getId(), conTarjetas.apply(new String[]{r, r}), false));
-            servicio.partidos().guardarPartido(p.getId(), conTarjetas.apply(new String[]{a, r}), false); // asi la registran las pantallas
+            // This is how the screens record them.
+            servicio.partidos().guardarPartido(p.getId(), conTarjetas.apply(new String[]{a, r}), false);
             dobleAmarilla &= servicio.buscarPartido(p.getId()).getTarjetas().size() == 2;
             servicio.partidos().guardarPartido(p.getId(), conTarjetas.apply(new String[]{a, a, r}), false);
             dobleAmarilla &= servicio.buscarPartido(p.getId()).getTarjetas().size() == 3;
@@ -523,7 +552,7 @@ public class SimulacionFormatos {
                     && rechaza(() -> servicio.partidos().guardarPartido(p.getId(), demasiados, false))
                     && rechaza(() -> servicio.partidos().guardarPartido(p.getId(), minuto, false))
                     && !servicio.buscarPartido(p.getId()).isJugado();
-            // Un partido correcto se guarda, y sigue pudiendo editarse aunque su goleador deje el equipo.
+            // A valid match is saved, and stays editable even if its scorer leaves the team.
             Partido bueno = base.get();
             bueno.setGoles(new ArrayList<>(List.of(new alphasport.model.Gol(p.getIdLocal(), 10, loc.get(9), false, loc.get(8)))));
             bueno.setCambios(new ArrayList<>(List.of(new alphasport.model.Cambio(p.getIdLocal(), 60, loc.get(9), loc.get(14)))));
@@ -558,8 +587,8 @@ public class SimulacionFormatos {
     }
 
     /**
-     * [A7] Otro conjunto de puntos (como el del modo Fantasy) se enchufa sin tocar la calculadora: sin base,
-     * sin minimo ni maximo y con su propio desglose.
+     * [A7] Another points set (like the Fantasy mode's) plugs in without touching the calculator: no base,
+     * no minimum or maximum, and its own breakdown.
      */
     private static boolean otrasReglas(Campeonato c, Partido p) {
         ReglaPuntuacion fantasy = (x, desglose) -> PuntuacionNotaPartido.sumar(desglose, "Gol", x.goles(), 4)
@@ -574,7 +603,7 @@ public class SimulacionFormatos {
                 && f.idMvp() == f.local().stream().filter(x -> x.dorsal() == 9).findFirst().orElseThrow().idJugador();
     }
 
-    /** [A3] Cada ruta exige un permiso y cada rol es un conjunto de permisos. */
+    /** [A3] Each route requires a permission and each role is a set of permissions. */
     private static void probarPermisos() {
         boolean correcto;
         try {
@@ -598,15 +627,17 @@ public class SimulacionFormatos {
             };
             boolean sinSesion = codigo.apply(() -> api.consultar("estado")).equals("LOGIN")
                     && codigo.apply(() -> api.ejecutar("noticia/comentar", java.util.Map.of("id", 1, "autor", "A", "texto", "Hola"))).equals("LOGIN");
-            // [L1] Respaldo y exportacion pasan por el controlador: tambien exigen sesion y permiso.
+            // [L1] Backup and export go through the controller: they also require a session and permission.
             boolean archivos = codigo.apply(api::respaldo).equals("LOGIN") && codigo.apply(api::historialEnTexto).equals("LOGIN");
-            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321")); // cuenta de prueba (aficionado)
+            // Test account (fan).
+            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321"));
             @SuppressWarnings("unchecked")
             List<String> permisosVisitante = (List<String>) api.sesion().get("permisos");
             archivos &= codigo.apply(() -> api.abrirRespaldo(new byte[0])).equals("PERMISO");
             boolean comoVisitante = codigo.apply(() -> api.ejecutar("nuevo", java.util.Map.of())).equals("PERMISO")
                     && codigo.apply(() -> api.ejecutar("noticia/aprobar", java.util.Map.of("id", 1))).equals("PERMISO")
-                    && codigo.apply(() -> api.ejecutar("ruta/que/no/existe", java.util.Map.of())).equals("PERMISO") // lista blanca
+                    // Allow list.
+                    && codigo.apply(() -> api.ejecutar("ruta/que/no/existe", java.util.Map.of())).equals("PERMISO")
                     && codigo.apply(() -> api.ejecutar("noticia/proponer", java.util.Map.of("titulo", "Propuesta de prueba",
                             "cuerpo", "Texto de la propuesta.", "autor", "Ana"))).equals("OK")
                     && permisosVisitante.contains("VOTAR_JUGADORES") && !permisosVisitante.contains("GESTIONAR_CAMPEONATO");
@@ -614,7 +645,7 @@ public class SimulacionFormatos {
             boolean comoAdmin = codigo.apply(() -> api.ejecutar("calificacion/votar", java.util.Map.of("partido", 1, "jugador", 1, "valor", 7,
                     "dispositivo", "x"))).equals("PERMISO") && api.getNoticias().pendientes().size() == 1
                     && ((java.util.Map<?, ?>) api.consultar("noticias").get("noticias")).toString().contains("Propuesta de prueba");
-            // [M2] Cada modulo registra sus rutas con su permiso: solo registrarse, entrar y salir son publicas.
+            // [M2] Each module registers its routes with their permission: only sign-up, sign-in and sign-out are public.
             java.util.Map<String, alphasport.model.Permiso> acciones = api.permisosDeAcciones();
             boolean rutas = acciones.size() >= 29 && acciones.entrySet().stream().filter(e -> e.getValue() == null).map(java.util.Map.Entry::getKey)
                     .sorted().toList().equals(List.of("login", "logout", "registro"))
@@ -639,8 +670,8 @@ public class SimulacionFormatos {
     }
 
     /**
-     * [A2] El servidor web da una sesion a cada navegador (cookie HttpOnly y SameSite) y rechaza las acciones
-     * que no vienen de su propia pagina. Usa un puerto de pruebas (desde 18300), nunca el 8080 del programa.
+     * [A2] The web server gives each browser a session (HttpOnly and SameSite cookie) and rejects actions that do
+     * not come from its own page. It uses a test port (from 18300), never the program's 8080.
      */
     private static void probarServidorWeb() {
         boolean correcto;
@@ -654,9 +685,9 @@ public class SimulacionFormatos {
             int puerto = servidor.iniciar(18300);
             String base = "http://127.0.0.1:" + puerto;
             java.net.http.HttpClient cliente = java.net.http.HttpClient.newHttpClient();
-            // Sin cookie no hay sesion.
+            // Without a cookie there is no session.
             boolean sinSesion = pedir(cliente, base, "GET", "estado", null, null, base).body().contains("\"LOGIN\"");
-            // Dos navegadores: el administrador y un visitante, cada uno con su cookie.
+            // Two browsers: the organizer and a fan, each with its cookie.
             var admin = pedir(cliente, base, "POST", "login", "{\"usuario\":\"admin\",\"clave\":\"123\"}", null, base);
             String cookieAdmin = admin.headers().firstValue("Set-Cookie").orElse("");
             var visita = pedir(cliente, base, "POST", "login", "{\"usuario\":\"visitante\",\"clave\":\"321\"}", null, base);
@@ -667,12 +698,12 @@ public class SimulacionFormatos {
             boolean separadas = pedir(cliente, base, "GET", "sesion", null, tokenAdmin, base).body().contains("\"ORGANIZADOR\"")
                     && pedir(cliente, base, "GET", "sesion", null, tokenVisita, base).body().contains("\"AFICIONADO\"")
                     && pedir(cliente, base, "POST", "division/agregar", "{}", tokenVisita, base).body().contains("\"PERMISO\"");
-            // Otra pagina no puede usar la sesion del administrador, y solo se atiende con el Host de esta maquina.
+            // Another page cannot use the organizer's session, and only this machine's Host is served.
             var ajena = pedir(cliente, base, "POST", "nuevo", "{}", tokenAdmin, "http://pagina-ajena.example");
             var sinOrigen = pedir(cliente, base, "POST", "nuevo", "{}", tokenAdmin, null);
             boolean origen = ajena.statusCode() == 403 && ajena.body().contains("\"ORIGEN\"") && sinOrigen.statusCode() == 403
                     && hostAjeno(puerto).startsWith("HTTP/1.1 403");
-            // Al salir se borra la cookie y el token deja de servir.
+            // Signing out clears the cookie and the token stops working.
             var salir = pedir(cliente, base, "POST", "logout", "{}", tokenAdmin, base);
             boolean cerrada = salir.headers().firstValue("Set-Cookie").orElse("").contains("Max-Age=0")
                     && pedir(cliente, base, "GET", "estado", null, tokenAdmin, base).body().contains("\"LOGIN\"")
@@ -711,7 +742,7 @@ public class SimulacionFormatos {
         return cliente.send(pedido.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
     }
 
-    /** Primera linea de la respuesta a una peticion con otro Host (como en un ataque de «DNS rebinding»). */
+    /** First line of the answer to a request with another Host (as in a «DNS rebinding» attack). */
     private static String hostAjeno(int puerto) throws Exception {
         try (java.net.Socket s = new java.net.Socket("127.0.0.1", puerto)) {
             s.getOutputStream().write(("GET /api/catalogo HTTP/1.1\r\nHost: pagina-ajena.example\r\nConnection: close\r\n\r\n")
@@ -720,23 +751,24 @@ public class SimulacionFormatos {
         }
     }
 
-    /** [A8] Las claves se guardan y se comparan como hash; las cuentas vienen de un RepositorioUsuarios. */
+    /** [A8] Passwords are stored and compared as hashes; accounts come from a RepositorioUsuarios. */
     private static void probarClaves() {
         boolean correcto;
         try {
-            ClavesPbkdf2 rapido = new ClavesPbkdf2(1000); // pocas iteraciones: solo para que la prueba sea rapida
+            // Few iterations, only to keep the test fast.
+            ClavesPbkdf2 rapido = new ClavesPbkdf2(1000);
             String h = rapido.hash("secreta"), otro = rapido.hash("secreta");
             String alterado = h.substring(0, h.length() - 2) + (h.endsWith("AA") ? "BB" : "AA");
             boolean hash = h.startsWith(ClavesPbkdf2.PREFIJO + "$1000$") && !h.contains("secreta") && !h.equals(otro)
                     && rapido.coincide("secreta", h) && rapido.coincide("secreta", otro) && !rapido.coincide("Secreta", h)
                     && !rapido.coincide("secreta", alterado) && !rapido.coincide("secreta", "secreta") && !rapido.coincide(null, h)
                     && !rapido.coincide("secreta", "$2a$06$bcrypt-no-soportado") && h.length() <= 255;
-            // Otro repositorio de cuentas (como sera la tabla usuarios) sin cambiar el servicio.
+            // Another account repository (like the usuarios table) without changing the service.
             AutenticacionService propia = new AutenticacionService(new alphasport.persistence.RepositorioUsuariosEnMemoria(List.of(
                     new alphasport.model.CuentaUsuario("ana", "Ana", alphasport.model.Rol.ORGANIZADOR, rapido.hash("clave-de-ana")))), rapido);
             boolean repositorio = propia.iniciarSesion("  ANA ", "clave-de-ana").puedeEditar()
                     && rechaza(() -> propia.iniciarSesion("ana", "otra")) && rechaza(() -> propia.iniciarSesion("admin", "123"));
-            // Las cuentas de prueba (solo en memoria, para las pruebas) entran con sus claves.
+            // The test accounts (in memory only, for the tests) sign in with their passwords.
             AutenticacionService demo = new AutenticacionService();
             boolean demostracion = demo.iniciarSesion("admin", "123").puedeEditar() && !demo.iniciarSesion("visitante", "321").puedeEditar()
                     && rechaza(() -> demo.iniciarSesion("admin", "321")) && rechaza(() -> demo.iniciarSesion("nadie", "123"));
@@ -755,8 +787,8 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Registro de cuentas Organizador y Aficionado: validaciones, usuario o correo repetidos, rol que no se puede
-     * forzar, inicio de sesion y permisos, por el servicio y por la ruta «registro» de ApiControlador.
+     * Sign-up of organizer and fan accounts: validations, repeated username or email, a role that cannot be
+     * forced, sign-in and permissions, through the service and the «registro» route of ApiControlador.
      */
     private static void probarRegistro() {
         boolean correcto;
@@ -767,24 +799,25 @@ public class SimulacionFormatos {
             java.util.function.BiFunction<String, String[], AutenticacionService.SolicitudRegistro> solicitud = (tipo, d) ->
                     new AutenticacionService.SolicitudRegistro(d[0], d[1], d[2], d[3], d[4], tipo);
             String[] ana = {"  Ana.Torres ", "  Ana   Torres ", " Ana@Correo.COM ", "Clave#1234", "Clave#1234"};
-            // Registro valido: usuario y correo en minusculas, nombre sin espacios de mas, la clave solo como hash.
+            // Valid sign-up: username and email in lower case, name without extra spaces, the password only as a hash.
             alphasport.model.Usuario u = auth.registrar(solicitud.apply("ORGANIZADOR", ana));
             alphasport.model.CuentaUsuario guardada = cuentas.buscar("ANA.TORRES").orElseThrow();
             boolean valido = u.getNombre().equals("ana.torres") && u.getRol() == alphasport.model.Rol.ORGANIZADOR && u.puedeEditar()
-                    && u.getId() > 0 && u.getId() == cuentas.buscar("ana.torres").orElseThrow().id() // su id, para ser duena de sus campeonatos
+                    // Its id, so it can own its championships.
+                    && u.getId() > 0 && u.getId() == cuentas.buscar("ana.torres").orElseThrow().id()
                     && guardada.correo().equals("ana@correo.com") && guardada.nombre().equals("Ana Torres")
                     && !guardada.claveHash().contains("Clave#1234") && rapido.coincide("Clave#1234", guardada.claveHash())
                     && !guardada.toString().contains(guardada.claveHash()) && !solicitud.apply("AFICIONADO", ana).toString().contains("Clave#1234");
-            // Usuario o correo repetidos, sin importar mayusculas ni espacios.
+            // Repeated username or email, ignoring case and spaces.
             boolean repetidos = mensaje(() -> auth.registrar(solicitud.apply("AFICIONADO",
                     new String[]{"ANA.TORRES", "Otra", "otra@correo.com", "Clave#1234", "Clave#1234"}))).contains("usuario ya está en uso")
                     && mensaje(() -> auth.registrar(solicitud.apply("AFICIONADO",
                     new String[]{"otra", "Otra", " ANA@correo.com", "Clave#1234", "Clave#1234"}))).contains("correo ya está registrado")
                     && cuentas.existeUsuario("Ana.Torres") && cuentas.existeCorreo("ANA@CORREO.COM") && !cuentas.existeCorreo("");
-            // Contraseña debil o mal confirmada, y datos que no sirven.
+            // Weak or wrongly confirmed password, and unusable data.
             java.util.function.Function<String[], String> error = d -> mensaje(() -> auth.registrar(solicitud.apply("AFICIONADO", d)));
             java.util.function.Function<String, String> clave = c -> error.apply(new String[]{"luis", "Luis", "luis@x.co", c, c});
-            // Cada regla de la contraseña por separado, y el mensaje nombra todo lo que falta (no solo lo primero).
+            // Each password rule separately, and the message names everything missing (not only the first).
             boolean debil = clave.apply("abc123").equals("Falta: al menos 8 caracteres, una mayúscula y un carácter especial.")
                     && clave.apply("Cl#1a").equals("Falta: al menos 8 caracteres.")
                     && clave.apply("clave#1234").equals("Falta: una mayúscula.")
@@ -795,7 +828,8 @@ public class SimulacionFormatos {
                     && clave.apply("Clave #1234").equals("La contraseña no puede tener espacios.")
                     && clave.apply("Clave#12\u00073").equals("La contraseña no puede tener caracteres de control.")
                     && clave.apply("Aa1#" + "x".repeat(130)).equals("La contraseña no puede tener más de 128 caracteres.")
-                    && AutenticacionService.problemaClave("Ñandú#2026") == null // letras con tilde y Ñ cuentan como mayúscula y minúscula
+                    // Accented letters and Ñ count as upper and lower case.
+                    && AutenticacionService.problemaClave("Ñandú#2026") == null
                     && AutenticacionService.reglasClave("clave#1234").stream().filter(r -> !r.cumple()).map(AutenticacionService.Regla::texto)
                             .toList().equals(List.of("Una letra mayúscula"))
                     && AutenticacionService.reglasClave("").size() == 5
@@ -807,19 +841,19 @@ public class SimulacionFormatos {
                     && error.apply(new String[]{"luis", "Luis", "luis@x", "Clave#1234", "Clave#1234"}).equals("Al dominio le falta la extensión, por ejemplo .com.")
                     && error.apply(new String[]{"luis", "Luis", "", "Clave#1234", "Clave#1234"}).contains("Escriba su correo")
                     && !cuentas.existeUsuario("luis");
-            // El rol solo puede ser ORGANIZADOR o AFICIONADO: nunca otro valor enviado por el cliente.
+            // The role can only be ORGANIZADOR or AFICIONADO: never another value sent by the client.
             String[] luis = {"luis", "Luis", "luis@x.co", "Futbol#2026", "Futbol#2026"};
             boolean rolInvalido = true;
             for (String tipo : new String[]{"ADMINISTRADOR", "ADMIN", "VISITANTE", "organizador", "", null, "ORGANIZADOR "}) {
                 rolInvalido &= mensaje(() -> auth.registrar(solicitud.apply(tipo, luis))).contains("tipo de cuenta");
             }
             rolInvalido &= !cuentas.existeUsuario("luis");
-            // Inicio de sesion: correcto, y el mismo mensaje con clave mala o usuario inexistente.
+            // Sign-in: correct, and the same message for a wrong password or a missing user.
             String malaClave = mensaje(() -> auth.iniciarSesion("ana.torres", "otra1234"));
             boolean login = auth.iniciarSesion(" ANA.torres ", "Clave#1234").getRol() == alphasport.model.Rol.ORGANIZADOR
                     && malaClave.equals("Usuario o contraseña incorrectos.") && malaClave.equals(mensaje(() -> auth.iniciarSesion("nadie", "otra1234")))
                     && mensaje(() -> auth.iniciarSesion("ana.torres", null)).equals(malaClave);
-            // Por la ruta «registro»: abre la sesion, la respuesta no trae claves ni hash, y un Aficionado no gestiona torneos.
+            // Through «registro»: opens the session, the answer carries no passwords or hashes, and a fan does not manage tournaments.
             CampeonatoService servicio = new CampeonatoService(new alphasport.persistence.ArchivoRepositorioCampeonato(
                     java.nio.file.Files.createTempDirectory("alphasport-registro")), new alphasport.persistence.ArchivoRepositorioHistorial(
                     java.nio.file.Files.createTempDirectory("alphasport-registro")));
@@ -836,14 +870,14 @@ public class SimulacionFormatos {
                     "usuario", "hack", "correo", "h@x.co", "clave", "Clave#1234", "confirmacion", "Clave#1234"))).contains("tipo de cuenta")
                     && api.getUsuarioActual() == null && !cuentas.existeUsuario("hack");
             api.ejecutar("login", java.util.Map.of("usuario", "ana.torres", "clave", "Clave#1234"));
-            // El Organizador sí pasa el permiso de gestionar (la ruta lo deja seguir) y puede crear el torneo.
+            // The organizer does pass the manage permission (the route lets it through) and can create the tournament.
             boolean organizador = !"PERMISO".equals(codigoDe(() -> api.ejecutar("nuevo", java.util.Map.of("nombre", "Copa", "formato", "LIGA"))))
                     && api.getUsuarioActual().puede(alphasport.model.Permiso.GESTIONAR_CAMPEONATO);
             servicio.crear("Copa de Ana", TipoFormato.LIGA, new ConfiguracionTorneo(), false);
             organizador &= servicio.hayCampeonato();
-            // Correo: cada regla con su mensaje concreto (el mismo texto que cuentas.js).
+            // Email: each rule with its specific message (the same text as cuentas.js).
             java.util.function.Function<String, String> correo = AutenticacionService::problemaCorreo;
-            // Usuario: cada regla con su mensaje; varias a la vez se nombran todas.
+            // Username: each rule with its message; several at once are all named.
             java.util.function.Function<String, String> usuarioMal = AutenticacionService::problemaUsuario;
             boolean usuarios = "El usuario debe tener de 4 a 20 caracteres.".equals(usuarioMal.apply("ana"))
                     && "El usuario debe tener de 4 a 20 caracteres.".equals(usuarioMal.apply("a".repeat(21)))
@@ -858,8 +892,8 @@ public class SimulacionFormatos {
                     && "Escriba un nombre de usuario.".equals(usuarioMal.apply("  "))
                     && usuarioMal.apply("Ana.Torres-9") == null && usuarioMal.apply("a_b.c-d1") == null
                     && AutenticacionService.reglasUsuario("").size() == 7;
-            // Reproduce lo que vio el profesor: con el tipo Aficionado (y Organizador) una clave debil daba el error
-            // generico «letras y números» o se aceptaba. Ahora ambos tipos reciben el nombre de lo que falta.
+            // Reproduces what the professor saw: with the fan type (and organizer) a weak password gave the generic
+            // «letras y números» error or was accepted. Now both types get the name of what is missing.
             boolean ambosRoles = true;
             for (String tipo : new String[]{"AFICIONADO", "ORGANIZADOR"}) {
                 java.util.function.Function<String, String> conTipo = c -> mensaje(() -> auth.registrar(
@@ -888,7 +922,7 @@ public class SimulacionFormatos {
                     && correo.apply("a@" + "x".repeat(250) + ".com") != null
                     && correo.apply("ana.perez+1@mail.example.co") == null && correo.apply(" Ana_P%9-x@Sub-1.Dominio.ORG ") == null
                     && correo.apply("a@" + "x".repeat(63) + ".com") == null;
-            // Una cuenta antigua con una contraseña que hoy no cumple las reglas sigue entrando: el login no mide la fuerza.
+            // An old account whose password breaks today's rules still signs in: login does not measure strength.
             cuentas.crear(new alphasport.model.CuentaUsuario("viejo", "Viejo", "viejo@x.co", alphasport.model.Rol.AFICIONADO, rapido.hash("abc123")));
             boolean antigua = auth.iniciarSesion("viejo", "abc123").getRol() == alphasport.model.Rol.AFICIONADO;
             correcto = valido && repetidos && debil && correos && antigua && rolInvalido && login && ruta && forzado && organizador;
@@ -907,9 +941,9 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Mi perfil: editar datos (el usuario no cambia y la cuenta sale de la sesion), cambiar la clave con la
-     * actual correcta e incorrecta, y el codigo de verificacion correcto, incorrecto, vencido y con los 5
-     * intentos agotados; cambiar el correo lo deja sin verificar.
+     * Profile: editing data (the username stays and the account comes from the session), changing the password
+     * with a correct and an incorrect current one, and the verification code correct, incorrect, expired and with
+     * the 5 attempts used up; changing the email leaves it unverified.
      */
     private static void probarPerfil() {
         boolean correcto;
@@ -948,7 +982,7 @@ public class SimulacionFormatos {
                     return true;
                 }
             }, reloj);
-            // Datos: el nombre cambia; el correo nuevo pide la clave actual y queda sin verificar.
+            // Data: the name changes; a new email asks for the current password and stays unverified.
             boolean datos = perfil.actualizarDatos("ana.torres", "  Ana   María ", "ana@x.co", null).equals("Datos guardados.")
                     && cuentas.buscar("ana.torres").orElseThrow().nombre().equals("Ana María")
                     && mensaje(() -> perfil.actualizarDatos("ana.torres", "Ana", "nueva@x.co", "")).equals("Para cambiar el correo escriba su contraseña actual.")
@@ -958,14 +992,14 @@ public class SimulacionFormatos {
                     && mensaje(() -> perfil.actualizarDatos("ana.torres", "A", "ana@x.co", null)).startsWith("Escriba su nombre")
                     && Boolean.FALSE.equals(perfil.ver("ana.torres").get("correoVerificado"))
                     && perfil.ver("ana.torres").get("usuario").equals("ana.torres");
-            // Clave: actual incorrecta, nueva debil, confirmacion distinta y bien; la nueva sirve para entrar y la vieja ya no.
+            // Password: wrong current, weak new, different confirmation and fine; the new one signs in and the old one no longer does.
             boolean clave = mensaje(() -> perfil.cambiarClave("ana.torres", "Mala#1234", "Nueva#5678", "Nueva#5678")).equals("La contraseña actual no es correcta.")
                     && mensaje(() -> perfil.cambiarClave("ana.torres", "Clave#1234", "nueva5678", "nueva5678")).equals("Falta: una mayúscula y un carácter especial.")
                     && mensaje(() -> perfil.cambiarClave("ana.torres", "Clave#1234", "Nueva#5678", "Nueva#5679")).equals("Las contraseñas no coinciden.")
                     && mensaje(() -> perfil.cambiarClave("ana.torres", "Clave#1234", "Nueva#5678", "Nueva#5678")).isEmpty()
                     && auth.iniciarSesion("ana.torres", "Nueva#5678") != null
                     && mensaje(() -> auth.iniciarSesion("ana.torres", "Clave#1234")).equals("Usuario o contraseña incorrectos.");
-            // Codigo: sin pedir, incorrecto (cuenta intentos) y correcto; se guarda solo su hash.
+            // Code: not requested, incorrect (counts attempts) and correct; only its hash is stored.
             boolean codigo = mensaje(() -> perfil.verificarCodigo("ana.torres", "123456")).equals("Primero pida un código.")
                     && perfil.enviarCodigo("ana.torres").startsWith("Modo demostración") && enviados.size() == 1
                     && !cuentas.verificacion("ana.torres").codigoHash().contains(enviados.get(0));
@@ -974,13 +1008,13 @@ public class SimulacionFormatos {
                     && mensaje(() -> perfil.verificarCodigo("ana.torres", bueno)).isEmpty()
                     && Boolean.TRUE.equals(perfil.ver("ana.torres").get("correoVerificado"))
                     && mensaje(() -> perfil.enviarCodigo("ana.torres")).equals("Su correo ya está verificado.");
-            // Vencido: pasan 15 minutos y un segundo.
+            // Expired: 15 minutes and one second pass.
             perfil.enviarCodigo("beto.org");
             String deBeto = enviados.get(enviados.size() - 1);
             ahora.addAndGet(PerfilService.VIGENCIA_CODIGO.toMillis() + 1000);
             boolean vencido = mensaje(() -> perfil.verificarCodigo("beto.org", deBeto)).equals("El código venció. Pida uno nuevo.")
                     && mensaje(() -> perfil.verificarCodigo("beto.org", deBeto)).equals("Primero pida un código.");
-            // Intentos agotados: 5 errores y despues ni el codigo correcto sirve.
+            // Attempts used up: 5 errors and then not even the correct code works.
             perfil.enviarCodigo("beto.org");
             String otro = enviados.get(enviados.size() - 1), mal = otro.equals("000000") ? "111111" : "000000";
             for (int i = 0; i < 4; i++) {
@@ -989,10 +1023,10 @@ public class SimulacionFormatos {
             boolean agotado = mensaje(() -> perfil.verificarCodigo("beto.org", mal)).equals("Código incorrecto. Agotó los 5 intentos: pida un código nuevo.")
                     && mensaje(() -> perfil.verificarCodigo("beto.org", otro)).equals("Primero pida un código.")
                     && Boolean.FALSE.equals(perfil.ver("beto.org").get("correoVerificado"));
-            // Cambiar el correo vuelve a «sin verificar».
+            // Changing the email goes back to unverified.
             boolean vuelve = perfil.actualizarDatos("ana.torres", "Ana", "ana.nueva@x.co", "Nueva#5678").contains("sin verificar")
                     && Boolean.FALSE.equals(perfil.ver("ana.torres").get("correoVerificado"));
-            // Por la ruta: la cuenta es la de la sesion aunque el cuerpo diga otro usuario.
+            // Through the route: the account is the session's even if the body names another user.
             CampeonatoService servicio = new CampeonatoService(new alphasport.persistence.ArchivoRepositorioCampeonato(
                     java.nio.file.Files.createTempDirectory("alphasport-perfil")), new alphasport.persistence.ArchivoRepositorioHistorial(
                     java.nio.file.Files.createTempDirectory("alphasport-perfil")));
@@ -1019,8 +1053,8 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Varios campeonatos en curso a la vez, por la API como el escritorio y la web: cada Organizador ve y gestiona
-     * solo los suyos, el Aficionado ve todos, y equipos, partidos, tabla, votos y noticias no se mezclan.
+     * Several active championships at once, through the API like the desktop and the web: each organizer sees and
+     * manages only theirs, the fan sees all, and teams, matches, table, votes and news never mix.
      */
     private static void probarVariosCampeonatos() {
         boolean correcto;
@@ -1050,11 +1084,11 @@ public class SimulacionFormatos {
             };
             alphasport.ui.ApiControlador ana = entrar.apply("ana", "clave-ana1"), beto = entrar.apply("beto", "clave-beto1"),
                     luis = entrar.apply("luis", "clave-luis1");
-            // Sin campeonatos: no hay nada que elegir.
+            // Without championships: nothing to choose.
             boolean vacio = Boolean.FALSE.equals(ana.consultar("estado").get("hay")) && Boolean.FALSE.equals(ana.consultar("estado").get("elegir"))
                     && "CAMPEONATO".equals(codigoDe(() -> luis.ejecutar("calificacion/votar", java.util.Map.of("partido", 1, "jugador", 1, "valor", 7,
                             "dispositivo", "dispositivo-L1"))));
-            // Ana crea dos y Beto uno, cada uno con sus equipos (las rutas de equipos van al campeonato recien creado).
+            // Ana creates two and Beto one, each with its teams (team routes go to the newly created championship).
             String ligaAna = crearPorApi(ana, "Liga Ana", TipoFormato.LIGA, "Ana FC", "Ana United", "Ana City", "Ana Real");
             String copaAna = crearPorApi(ana, "Copa Ana", TipoFormato.ELIMINACION_DIRECTA, "Copa Uno", "Copa Dos");
             String ligaBeto = crearPorApi(beto, "Liga Beto", TipoFormato.LIGA, "Beto FC", "Beto United", "Beto City", "Beto Real");
@@ -1064,13 +1098,13 @@ public class SimulacionFormatos {
                     .filter(x -> x.get("nombre").equals("Liga Beto")).map(x -> String.valueOf(x.get("organizador"))).findFirst().orElse("");
             boolean listado = nombres.apply(ana).equals(List.of("Liga Ana", "Copa Ana")) && nombres.apply(beto).equals(List.of("Liga Beto"))
                     && nombres.apply(luis).equals(List.of("Liga Ana", "Copa Ana", "Liga Beto")) && organizadorDe.equals("Beto");
-            // Equipos de cada uno, sin mezclarse.
+            // Each one's teams, without mixing.
             java.util.function.Function<String, List<String>> equipos = codigo -> gestor.paraLeer(codigo, luis.getUsuarioActual()).getCampeonato()
                     .getEquipos().stream().map(alphasport.model.Equipo::getNombreEquipo).toList();
             boolean separados = equipos.apply(ligaAna).equals(List.of("Ana FC", "Ana United", "Ana City", "Ana Real"))
                     && equipos.apply(copaAna).equals(List.of("Copa Uno", "Copa Dos"))
                     && equipos.apply(ligaBeto).equals(List.of("Beto FC", "Beto United", "Beto City", "Beto Real"));
-            // Permisos en el servicio: Ana no ve ni toca lo de Beto, ni siquiera pidiendolo por la cabecera; Luis no cambia nada.
+            // Permissions in the service: Ana neither sees nor touches Beto's, not even asking through the header; Luis changes nothing.
             alphasport.ui.ApiControlador anaEnBeto = base.cliente(ana.getToken(), ligaBeto);
             boolean permisos = "PERMISO".equals(codigoDe(() -> ana.ejecutar("campeonato/elegir", java.util.Map.of("codigo", ligaBeto))))
                     && "PERMISO".equals(codigoDe(() -> anaEnBeto.ejecutar("equipo/rapido", java.util.Map.of("nombre", "Intruso"))))
@@ -1078,20 +1112,22 @@ public class SimulacionFormatos {
                     && "PERMISO".equals(codigoDe(() -> base.cliente(luis.getToken(), ligaAna).ejecutar("equipo/rapido", java.util.Map.of("nombre", "X"))))
                     && "PERMISO".equals(codigoDe(() -> ana.ejecutar("campeonato/terminar", java.util.Map.of("codigo", ligaBeto))))
                     && equipos.apply(ligaBeto).size() == 4 && equipos.apply(ligaAna).size() == 4
-                    && !"PERMISO".equals(codigoDe(() -> anaEnBeto.consultar("estado"))); // ver el estado no falla: vuelve a lo suyo
-            // Respaldo: solo el Organizador dueño. El Aficionado y otro Organizador reciben PERMISO aunque llamen la ruta
-            // directamente; abrir respaldos tampoco es del Aficionado; y el archivo no lleva cuentas, correos ni claves.
+                    // Viewing the state does not fail: it goes back to its own.
+                    && !"PERMISO".equals(codigoDe(() -> anaEnBeto.consultar("estado")));
+            // Backup: only the owning organizer. A fan and another organizer get PERMISO even when calling the route
+            // directly; opening backups is not for fans either; and the file carries no accounts, emails or passwords.
             alphasport.ui.ApiControlador anaEnSuLiga = base.cliente(ana.getToken(), ligaAna);
             byte[] respaldoAna = anaEnSuLiga.respaldo().datos();
             String textoRespaldo = new String(respaldoAna, java.nio.charset.StandardCharsets.ISO_8859_1);
             permisos &= "PERMISO".equals(codigoDe(() -> base.cliente(luis.getToken(), ligaAna).respaldo()))
-                    && "PERMISO".equals(codigoDe(() -> base.cliente(ana.getToken(), ligaBeto).respaldo())) // otro Organizador
+                    // Another organizer.
+                    && "PERMISO".equals(codigoDe(() -> base.cliente(ana.getToken(), ligaBeto).respaldo()))
                     && "PERMISO".equals(codigoDe(() -> base.cliente(luis.getToken(), ligaAna).abrirRespaldo(respaldoAna)))
                     && respaldoAna.length > 0 && !textoRespaldo.contains("pbkdf2") && !textoRespaldo.contains("clave-ana1")
                     && !textoRespaldo.contains("@") && !textoRespaldo.contains("CuentaUsuario")
-                    // el historial en texto sí lo puede pedir (sin partidos jugados responde que está vacío, no PERMISO)
+                    // The text history can be requested (without played matches it answers that it is empty, not PERMISO).
                     && !"PERMISO".equals(codigoDe(() -> base.cliente(luis.getToken(), ligaAna).historialEnTexto()));
-            // Elegir: Luis elige la de Beto y la ve; Beto, con uno solo, lo tiene sin elegir; Maria, con tres, tiene que elegir.
+            // Choosing: Luis picks Beto's and sees it; Beto, with only one, has it without choosing; Maria, with three, must choose.
             luis.ejecutar("campeonato/elegir", java.util.Map.of("codigo", ligaBeto));
             alphasport.ui.ApiControlador betoOtraVez = entrar.apply("beto", "clave-beto1"), maria = entrar.apply("maria", "clave-maria1");
             java.util.function.Function<java.util.Map<String, Object>, String> nombreDe = estado ->
@@ -1100,7 +1136,7 @@ public class SimulacionFormatos {
                     && Boolean.FALSE.equals(maria.consultar("estado").get("hay")) && Boolean.TRUE.equals(maria.consultar("estado").get("elegir"))
                     && nombreDe.apply(base.cliente(maria.getToken(), copaAna).consultar("estado")).equals("Copa Ana")
                     && "CAMPEONATO".equals(codigoDe(() -> maria.consultar("partido/1")));
-            // Partidos, tabla y votos: se juega en la liga de Ana y la de Beto no cambia.
+            // Matches, table and votes: Ana's league is played and Beto's does not change.
             for (String codigo : List.of(ligaAna, ligaBeto)) {
                 CampeonatoService s = gestor.paraGestionar(codigo, (codigo.equals(ligaAna) ? ana : beto).getUsuarioActual());
                 for (alphasport.model.Equipo e : s.getCampeonato().getEquipos()) {
@@ -1134,24 +1170,24 @@ public class SimulacionFormatos {
                     && sBeto.getCampeonato().getPartidos().stream().allMatch(x -> x.getVotos().isEmpty())
                     && sAna.getMotor().tablaDeFase(0).stream().mapToInt(FilaTabla::getPuntos).sum() == 3
                     && sBeto.getMotor().tablaDeFase(0).stream().mapToInt(FilaTabla::getPuntos).sum() == 0
-                    // El voto pedido sobre la liga de Beto con el id del partido de Ana no llega a la de Ana.
+                    // A vote requested on Beto's league with the id of Ana's match never reaches Ana's.
                     && "REGLA".equals(codigoDe(() -> base.cliente(luis.getToken(), ligaBeto).ejecutar("calificacion/votar", java.util.Map.of(
                             "partido", p.getId(), "jugador", loc.get(8).getId(), "valor", 9, "dispositivo", "dispositivo-L2"))))
                     && sAna.getCampeonato().buscarPartido(p.getId()).getVotos().size() == 1;
-            // Noticias: cada campeonato tiene las suyas y solo su Organizador las modera.
+            // News: each championship has its own and only its organizer moderates them.
             base.cliente(luis.getToken(), ligaAna).ejecutar("noticia/proponer", java.util.Map.of("titulo", "Propuesta para Ana", "cuerpo", "Cuerpo de la propuesta"));
             alphasport.ui.ApiControlador anaEnLiga = base.cliente(ana.getToken(), ligaAna);
             java.util.function.Function<alphasport.ui.ApiControlador, Integer> pendientes = api -> ((List<?>) ((java.util.Map<?, ?>) api.consultar("noticias")
                     .get("noticias")).get("pendientes")).size();
             int idPropuesta = base.getNoticias().pendientes().get(0).getId();
             boolean noticias = pendientes.apply(anaEnLiga) == 1 && pendientes.apply(betoOtraVez) == 0
-                    // Para Beto la noticia de Ana ni existe: en su campeonato no se ve.
+                    // For Beto, Ana's news item does not even exist: it is not shown in his championship.
                     && "REGLA".equals(codigoDe(() -> betoOtraVez.ejecutar("noticia/aprobar", java.util.Map.of("id", idPropuesta))))
                     && !base.getNoticias().pendientes().get(0).isAprobado();
             anaEnLiga.ejecutar("noticia/aprobar", java.util.Map.of("id", idPropuesta));
             noticias &= base.getNoticias().publicadas().get(0).getCampeonato().equals(ligaAna)
                     && ((List<?>) ((java.util.Map<?, ?>) base.cliente(luis.getToken(), ligaBeto).consultar("noticias").get("noticias")).get("publicadas")).isEmpty();
-            // Terminar uno no afecta a los demas: pasa al historial de Ana y deja de estar en curso.
+            // Ending one does not affect the others: it moves to Ana's history and stops being active.
             anaEnLiga.ejecutar("campeonato/terminar", java.util.Map.of());
             boolean terminar = nombres.apply(ana).equals(List.of("Copa Ana")) && nombres.apply(luis).equals(List.of("Copa Ana", "Liga Beto"))
                     && equipos.apply(ligaBeto).size() == 4 && equipos.apply(copaAna).size() == 2
@@ -1174,7 +1210,7 @@ public class SimulacionFormatos {
         }
     }
 
-    /** Crea un campeonato por la API (ruta «nuevo») con sus equipos y devuelve su codigo. */
+    /** Creates a championship through the API («nuevo» route) with its teams and returns its code. */
     private static String crearPorApi(alphasport.ui.ApiControlador api, String nombre, TipoFormato formato, String... equipos) throws Exception {
         ConfiguracionTorneo cfg = new ConfiguracionTorneo();
         java.util.Map<String, Object> config = new java.util.HashMap<>();
@@ -1195,7 +1231,7 @@ public class SimulacionFormatos {
         return String.valueOf(((java.util.Map<?, ?>) ((java.util.Map<?, ?>) r.get("estado")).get("campeonato")).get("codigo"));
     }
 
-    /** Codigo de la ReglaNegocioException que lanza la accion (null si no lanza ninguna). */
+    /** Code of the ReglaNegocioException the action throws (null if it throws none). */
     private static String codigoDe(Accion accion) {
         try {
             accion.correr();
@@ -1208,8 +1244,8 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Las plantillas se muestran por linea (Porteria, Defensa, Mediocampo, Ataque) y dentro de cada una por dorsal,
-     * sin tocar el catalogo de posiciones.
+     * Squads are shown by line (goalkeeper, defense, midfield, attack) and by shirt number within each,
+     * without touching the positions catalog.
      */
     private static void probarOrdenPorLinea() {
         boolean correcto;
@@ -1254,7 +1290,7 @@ public class SimulacionFormatos {
         }
     }
 
-    /** Un numero de documento es de un solo jugador del campeonato (sin contar espacios ni mayusculas). */
+    /** A document number belongs to a single player of the championship (ignoring spaces and case). */
     private static void probarDocumentoUnico() {
         boolean correcto;
         try {
@@ -1273,21 +1309,22 @@ public class SimulacionFormatos {
                 return l;
             };
             servicio.equipos().guardarEquipo(rojos, "Rojos", "", null, plantilla.apply(new String[][]{{"Ana", "  10 20  30 ", "1"}, {"Bea", "", "2"}, {"Cris", "", "3"}}));
-            boolean limpia = servicio.buscarEquipo(rojos).getJugadores().get(0).getDocumento().equals("102030"); // se guardan solo los dígitos
-            // Mismo documento en la misma plantilla, en otro equipo (con otros espacios y mayusculas) o en un equipo nuevo.
+            // Only the digits are stored.
+            boolean limpia = servicio.buscarEquipo(rojos).getJugadores().get(0).getDocumento().equals("102030");
+            // Same document in the same squad, in another team (with other spaces and case) or in a new team.
             String mensajeRepetido = mensaje(() -> servicio.equipos().guardarEquipo(rojos, "Rojos", "", null,
                     plantilla.apply(new String[][]{{"Ana", "102030", "1"}, {"Dani", "10 2030", "4"}})));
             String mensajeOtroEquipo = mensaje(() -> servicio.equipos().guardarEquipo(azules, "Azules", "", null,
                     plantilla.apply(new String[][]{{"Eva", "1020 30", "1"}})));
-            // Documentos con letras o muy cortos: se rechazan (solo números, de 5 a 12 dígitos).
+            // Documents with letters or too short are rejected (digits only, 5 to 12 of them).
             boolean letras = servicio.getCampeonato().getEquipos().size() == 2
                     && rechaza(() -> servicio.equipos().guardarEquipo(azules, "Azules", "", null, plantilla.apply(new String[][]{{"Eva", "ab-1", "1"}})))
                     && rechaza(() -> servicio.equipos().guardarEquipo(azules, "Azules", "", null, plantilla.apply(new String[][]{{"Eva", "123", "1"}})));
             letras &= rechaza(() -> servicio.equipos().guardarEquipo(null, "Verdes", "", null, plantilla.apply(new String[][]{{"Fer", "AB-1", "1"}})))
                     && servicio.getCampeonato().buscarEquipoPorNombre("Verdes") == null;
-            // Sin documento se permite, y el mismo jugador puede volver a guardarse con su documento.
+            // No document is allowed, and the same player can be saved again with its document.
             servicio.equipos().guardarEquipo(rojos, "Rojos", "", null, new ArrayList<>(servicio.buscarEquipo(rojos).getJugadores()));
-            // Los datos de prueba con la misma semilla no repiten documentos.
+            // Sample data with the same seed never repeats documents.
             servicio.equipos().cargarDatosPrueba(5, 2, false);
             servicio.equipos().cargarDatosPrueba(5, 2, false);
             java.util.Set<String> documentos = new java.util.HashSet<>();
@@ -1310,7 +1347,7 @@ public class SimulacionFormatos {
         }
     }
 
-    /** Mensaje de la ReglaNegocioException que lanza la accion ("" si no la lanza). */
+    /** Message of the ReglaNegocioException the action throws ("" if it throws none). */
     private static String mensaje(Accion accion) {
         try {
             accion.correr();
@@ -1326,7 +1363,7 @@ public class SimulacionFormatos {
         void correr() throws Exception;
     }
 
-    /** true si la accion lanza una ReglaNegocioException (la regla se cumplio). */
+    /** True if the action throws a ReglaNegocioException (the rule held). */
     private static boolean rechaza(Accion accion) {
         try {
             accion.correr();
@@ -1339,9 +1376,9 @@ public class SimulacionFormatos {
     }
 
     /**
-     * «Gestionar partidos»: la previa (XI, formación, fecha y sede) se guarda en un partido PENDIENTE,
-     * el resultado se registra después con cambios sobre ese mismo XI, y al borrar el resultado la
-     * previa se conserva. Todo a través de ApiControlador, igual que el escritorio y la web.
+     * «Gestionar partidos»: the pre-match (eleven, formation, date and venue) is saved on a PENDING match,
+     * the result is recorded later with substitutions on that same eleven, and clearing the result keeps the
+     * pre-match. All through ApiControlador, like the desktop and the web.
      */
     private static void probarPreviaYResultado() {
         boolean correcto;
@@ -1371,7 +1408,7 @@ public class SimulacionFormatos {
             java.util.function.Function<Integer, List<Integer>> once = idEq -> c.buscarEquipo(idEq).getJugadores().stream()
                     .limit(11).map(alphasport.model.Jugador::getId).toList();
             List<Integer> xiLocal = once.apply(p.getIdLocal()), xiVisitante = once.apply(p.getIdVisitante());
-            // 1) Previa: partido pendiente con XI, formación, fecha, hora y sede.
+            // 1) Pre-match: pending match with eleven, formation, date, time and venue.
             java.util.Map<String, Object> previa = new java.util.HashMap<>(java.util.Map.of("estado", "PENDIENTE",
                     "titularesLocal", xiLocal, "titularesVisitante", xiVisitante, "formacionLocal", "4-4-2", "formacionVisitante", "4-3-3",
                     "fecha", java.time.LocalDate.now().toString(), "hora", "18:00", "sede", "Estadio Norte", "obs", ""));
@@ -1379,11 +1416,11 @@ public class SimulacionFormatos {
             api.ejecutar("partido", java.util.Map.of("id", p.getId(), "datos", previa, "accion", "guardar", "confirmado", false));
             boolean previaGuardada = !p.isJugado() && p.getTitularesLocal().equals(xiLocal) && p.getTitularesVisitante().equals(xiVisitante)
                     && p.getFormacionLocal().equals("4-4-2") && p.getSede().equals("Estadio Norte");
-            // La alineación lleva los 11 de la previa y, como suplentes, los 3 que sobran de la plantilla (por dorsal).
+            // The line-up carries the pre-match 11 and, as substitutes, the 3 left in the squad (by shirt number).
             DetallePartido.Alineacion alineacion = servicio.partidos().detallePartido(p.getId()).getAlineacionLocal();
             previaGuardada &= alineacion.confirmada() && alineacion.lineas().stream().mapToInt(List::size).sum() == 11
                     && alineacion.suplentes().stream().map(alphasport.model.Jugador::getDorsal).toList().equals(List.of(12, 13, 14));
-            // 2) Resultado: el cambio usa el XI de la previa (sale un titular, entra un suplente).
+            // 2) Result: the substitution uses the pre-match eleven (a starter leaves, a substitute comes in).
             int sale = xiLocal.get(10);
             int entra = c.buscarEquipo(p.getIdLocal()).getJugadores().get(12).getId();
             java.util.Map<String, Object> resultado = new java.util.HashMap<>(previa);
@@ -1392,22 +1429,24 @@ public class SimulacionFormatos {
             api.ejecutar("partido", java.util.Map.of("id", p.getId(), "datos", resultado, "accion", "guardar", "confirmado", false));
             boolean resultadoGuardado = p.isJugado() && p.getGolesLocal() == 2 && p.getCambios().size() == 1
                     && p.getTitularesLocal().equals(xiLocal);
-            // 3) Borrar el resultado no borra la previa.
+            // 3) Clearing the result does not clear the pre-match.
             api.ejecutar("partido", java.util.Map.of("id", p.getId(), "datos", resultado, "accion", "borrar", "confirmado", false));
             boolean previaConservada = !p.isJugado() && p.getCambios().isEmpty() && p.getTitularesLocal().equals(xiLocal)
                     && p.getFormacionVisitante().equals("4-3-3");
-            // 4) [REQ-07] Votacion por la API: el admin programa las horas y cierra; el visitante la ve, vota y la deja de ver.
+            // 4) [REQ-07] Vote through the API: the organizer schedules the hours and closes it; the fan sees it, votes and stops seeing it.
             resultado.put("horasVotacion", 48);
             api.ejecutar("partido", java.util.Map.of("id", p.getId(), "datos", resultado, "accion", "guardar", "confirmado", false));
             boolean adminNoVota = rechaza(() -> api.ejecutar("calificacion/votar", java.util.Map.of("partido", p.getId(), "jugador", xiLocal.get(0), "valor", 8, "dispositivo", "dispositivo-A1")));
             api.ejecutar("logout", java.util.Map.of());
-            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321")); // cuenta de prueba (aficionado)
+            // Test account (fan).
+            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321"));
             java.util.function.Supplier<Integer> abiertas = () -> ((List<?>) api.consultar("votaciones/dispositivo-A1").get("votaciones")).size();
             boolean votacion = adminNoVota && p.getHorasVotacion() == 48 && abiertas.get() == 1;
             java.util.Map<String, Object> votado = api.ejecutar("calificacion/votar", java.util.Map.of("partido", p.getId(), "dispositivo", "dispositivo-A1",
                     "votos", List.of(java.util.Map.of("jugador", xiLocal.get(0), "valor", 8), java.util.Map.of("jugador", entra, "valor", 9))));
             votacion &= Boolean.TRUE.equals(votado.get("ok")) && p.getVotos().size() == 2 && abiertas.get() == 1
-                    && rechaza(() -> api.ejecutar("votacion/cerrar", java.util.Map.of("partido", p.getId()))); // el visitante no la cierra
+                    // The fan does not close it.
+                    && rechaza(() -> api.ejecutar("votacion/cerrar", java.util.Map.of("partido", p.getId())));
             api.ejecutar("login", java.util.Map.of("usuario", "admin", "clave", "123"));
             api.ejecutar("votacion/cerrar", java.util.Map.of("partido", p.getId()));
             votacion &= abiertas.get() == 0;
@@ -1473,7 +1512,7 @@ public class SimulacionFormatos {
                 }
                 motor.aplicarEdicion(p, datos, false);
             }
-            // ningun equipo juega dos veces en la misma ronda (la vuelta de una llave no cuenta)
+            // No team plays twice in the same round (the second leg of a tie does not count).
             HashSet<String> vistos = new HashSet<>();
             for (Partido p : c.partidosDeFase(indice)) {
                 if (p.getIdLocal() == p.getIdVisitante()) {
@@ -1508,9 +1547,9 @@ public class SimulacionFormatos {
     }
 
     /**
-     * A, B, C y D. C y D empatan a 6 puntos y C le gano a D.
-     * A y B empatan a 3 puntos: B tiene mejor diferencia, pero A le gano a B.
-     * Con "enfrentamiento directo" primero el orden debe ser C D A B.
+     * A, B, C and D. C and D tie on 6 points and C beat D.
+     * A and B tie on 3 points: B has a better goal difference, but A beat B.
+     * With "head-to-head" first the order must be C D A B.
      */
     private static void probarDesempateDirecto() {
         ConfiguracionTorneo cfg = new ConfiguracionTorneo();
@@ -1542,14 +1581,15 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Cambiar la fecha de un partido de la fase regular no afecta la
-     * liguilla; cambiar el marcador si, y obliga a regenerarla.
+     * Changing the date of a regular-season match does not affect the
+     * playoff; changing the score does, and forces regenerating it.
      */
     private static void probarEdicion() {
         ConfiguracionTorneo cfg = new ConfiguracionTorneo();
         cfg.setClasificadosPlayoff(4);
         Campeonato c = new Campeonato("Edicion", TipoFormato.TORNEO_CORTO, cfg);
-        c.setSemilla(7); // sorteo fijo: con un sorteo al azar el partido editado a veces no cambia la tabla
+        // Fixed draw: with a random draw the edited match sometimes does not change the table.
+        c.setSemilla(7);
         for (int i = 1; i <= 6; i++) {
             c.agregarEquipo("E" + i);
         }
@@ -1580,9 +1620,9 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Copa de 8 equipos: en la clasificacion final el campeon va 1.o y el
-     * finalista 2.o; en una liga el orden es el de la tabla. El palmares de
-     * dos copias del mismo torneo le da 2 titulos al campeon.
+     * 8-team cup: in the final ranking the champion is 1st and the
+     * finalist 2nd; in a league the order is the table's. The honours of
+     * two copies of the same tournament give the champion 2 titles.
      */
     private static void probarResumenYPalmares() {
         boolean correcto = true;
@@ -1601,7 +1641,7 @@ public class SimulacionFormatos {
             ArrayList<FilaTabla> clasificacion = resumen.clasificacionFinal();
             boolean campeonPrimero = c.isTerminado() && clasificacion.get(0).getIdEquipo() == c.getIdCampeon();
             boolean todos = clasificacion.size() == 8;
-            // el ultimo partido jugado es la final (o gran final): su perdedor debe ir 2.o
+            // The last played match is the final (or grand final): its loser must be 2nd.
             boolean segundo = true;
             if (formato != TipoFormato.LIGA) {
                 Partido ultimo = c.getPartidos().get(c.getPartidos().size() - 1);
@@ -1624,8 +1664,8 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Liga de 4 equipos (3 jornadas). Un jugador ve roja con 2 fechas en su
-     * primer partido: queda fuera de los partidos 2 y 3 de su equipo.
+     * 4-team league (3 match days). A player gets a red card with 2 match days in
+     * his first match: he misses his team's matches 2 and 3.
      */
     private static void probarSanciones() {
         Campeonato c = new Campeonato("Sanciones", TipoFormato.LIGA, new ConfiguracionTorneo());
@@ -1672,8 +1712,8 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Goleadores, asistencias, valla y juego limpio: un 2-1 con un autogol. El autogol no
-     * suma al goleador, la asistencia si, y un partido «En juego» todavia no cuenta.
+     * Scorers, assists, clean sheets and fair play: a 2-1 with an own goal. The own goal does not
+     * count for the scorer, the assist does, and a match «En juego» does not count yet.
      */
     private static void probarEstadisticas() {
         Campeonato c = new Campeonato("Estadisticas", TipoFormato.LIGA, new ConfiguracionTorneo());
@@ -1699,9 +1739,12 @@ public class SimulacionFormatos {
         datos.setGolesLocal(unoEsLocal ? 2 : 1);
         datos.setGolesVisitante(unoEsLocal ? 1 : 2);
         ArrayList<alphasport.model.Gol> goles = new ArrayList<>();
-        goles.add(new alphasport.model.Gol(1, 10, nueve, false, diez));    // gol de 9 con asistencia de 10
-        goles.add(new alphasport.model.Gol(1, 50, central, true, null));   // autogol del central (equipo 2) a favor del 1
-        goles.add(new alphasport.model.Gol(2, 80, central, false, null));  // gol del central para el 2
+        // Goal by 9 assisted by 10.
+        goles.add(new alphasport.model.Gol(1, 10, nueve, false, diez));
+        // Own goal by the center back (team 2) for team 1.
+        goles.add(new alphasport.model.Gol(1, 50, central, true, null));
+        // Goal by the center back for team 2.
+        goles.add(new alphasport.model.Gol(2, 80, central, false, null));
         datos.setGoles(goles);
         motor.aplicarEdicion(p, datos, false);
         boolean enJuegoNoCuenta = new EstadisticasCampeonato(c).getGoleadores().isEmpty();
@@ -1722,7 +1765,7 @@ public class SimulacionFormatos {
         }
     }
 
-    /** La copia que usa el editor conserva los goles, y borrar el resultado los quita. */
+    /** The editor's copy keeps the goals, and clearing the result removes them. */
     private static boolean copiaConGoles(Partido p) {
         Partido copia = new Partido();
         copia.copiarDatosDe(p);
@@ -1732,8 +1775,8 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Liga con 3 divisiones de 4 equipos: se juega completa, el campeon sale de la
-     * Liga A, no hay llaves y en la siguiente temporada suben y bajan 1 por division.
+     * League with 3 divisions of 4 teams: played in full, the champion comes from
+     * Liga A, there are no brackets, and next season 1 per division goes up and down.
      */
     private static void probarDivisiones() {
         boolean correcto;
@@ -1747,9 +1790,11 @@ public class SimulacionFormatos {
             cfg.setDivisiones(2);
             cfg.setAscensos(1);
             servicio.crear("Liga por divisiones", TipoFormato.LIGA, cfg, false);
-            servicio.agregarDivision();                       // la liga se expande: Liga C
+            // The league expands: Liga C.
+            servicio.agregarDivision();
             for (int i = 1; i <= 12; i++) {
-                servicio.equipos().agregarEquipo("D" + i);              // se reparten: 4 por division
+                // Spread out: 4 per division.
+                servicio.equipos().agregarEquipo("D" + i);
             }
             Campeonato c = servicio.getCampeonato();
             boolean reparto = c.equiposDeDivision(0).size() == 4 && c.equiposDeDivision(1).size() == 4
@@ -1759,7 +1804,7 @@ public class SimulacionFormatos {
             boolean campeonDeA = c.equiposDeDivision(0).stream().anyMatch(e -> e.getId() == c.getIdCampeon());
             boolean sinLlaves = !servicio.getMotor().usaLlaves() && fase.isDivisiones() && fase.getGrupos().size() == 3
                     && c.getPartidos().size() == 3 * 6 && fase.nombreGrupo(1).equals("Liga B");
-            // ultimo de la A y primero de la B antes de la nueva temporada
+            // Last of A and first of B before the new season.
             int ultimoA = servicio.getMotor().tablaDeGrupo(0, 0).get(3).getIdEquipo();
             int primeroB = servicio.getMotor().tablaDeGrupo(0, 1).get(0).getIdEquipo();
             String movimientos = servicio.siguienteTemporada("Temporada 2");
@@ -1785,10 +1830,10 @@ public class SimulacionFormatos {
     }
 
     /**
-     * W.O. desde el editor (que trabaja sobre una copia sin ids): gana el local y gana el visitante,
-     * cada uno con sus 3 goles y sus 3 puntos. Y en una liga con divisiones hay un campeon por division.
+     * Fills each team up to the minimum squad needed to start ({@link ReglasPlantilla#MINIMO_JUGADORES}).
+     *
+     * @param c championship to complete
      */
-    /** Deja cada equipo con al menos el mínimo de jugadores para iniciar (ReglasPlantilla.MINIMO_JUGADORES). */
     static void completarPlantillas(Campeonato c) {
         for (alphasport.model.Equipo e : c.getEquipos()) {
             for (int dorsal = e.getJugadores().size() + 1; e.getJugadores().size() < ReglasPlantilla.MINIMO_JUGADORES; dorsal++) {
@@ -1801,9 +1846,9 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Cronograma automático: reparte los partidos pendientes en los días y horas pedidos, sin que un equipo juegue
-     * dos veces el mismo día ni más partidos por día que horas por canchas; rechaza un inicio antes de hoy. Además,
-     * un partido no puede quedar antes de la creación del campeonato ni jugado en el futuro.
+     * Automatic schedule: spreads the pending matches over the requested days and times, so no team plays twice
+     * on the same day and there are no more matches per day than times by venues; it rejects a start before today.
+     * Also, a match can be neither before the championship was created nor played in the future.
      */
     private static void probarCronograma() {
         boolean correcto;
@@ -1836,7 +1881,7 @@ public class SimulacionFormatos {
                     && l.stream().map(Partido::getHora).distinct().count() == l.size());
             boolean sinRepetir = porDia.values().stream().allMatch(l -> l.stream().flatMap(x -> java.util.stream.Stream.of(x.getIdLocal(), x.getIdVisitante()))
                     .distinct().count() == l.size() * 2L);
-            // Fechas a mano: ni antes de la creación ni jugado en el futuro.
+            // Manual dates: neither before creation nor played in the future.
             Partido p = ps.get(0);
             Partido antes = new Partido();
             antes.copiarDatosDe(p);
@@ -1862,6 +1907,10 @@ public class SimulacionFormatos {
         }
     }
 
+    /**
+     * Walkover from the editor, which works on a copy without ids: home wins and away wins, each with its 3 goals
+     * and 3 points. And a league with divisions has one champion per division.
+     */
     private static void probarWalkoverYCampeones() {
         boolean correcto;
         try {
@@ -1876,12 +1925,14 @@ public class SimulacionFormatos {
             for (int i = 1; i <= 9; i++) {
                 servicio.equipos().agregarEquipo("W" + i);
             }
-            completarPlantillas(servicio.getCampeonato()); // para iniciar, cada equipo necesita su XI
+            // To start, each team needs its eleven.
+            completarPlantillas(servicio.getCampeonato());
             servicio.avanzar();
             Campeonato c = servicio.getCampeonato();
             Partido p1 = c.getPartidos().get(0), p2 = c.getPartidos().get(1);
             Partido copia1 = new Partido();
-            copia1.copiarDatosDe(p1);                               // igual que el editor
+            // Same as the editor.
+            copia1.copiarDatosDe(p1);
             servicio.partidos().darWalkover(p1.getId(), copia1, p1.getIdLocal(), false);
             Partido copia2 = new Partido();
             copia2.copiarDatosDe(p2);
@@ -1890,7 +1941,8 @@ public class SimulacionFormatos {
             boolean ganaVisitante = p2.getGolesVisitante() == 3 && p2.getGolesLocal() == 0 && p2.getGanador() == p2.getIdVisitante();
             boolean puntos = servicio.getMotor().tablaDeGrupo(0, p1.getGrupo().charAt(0) - 'A').stream()
                     .anyMatch(f -> f.getIdEquipo() == p1.getIdLocal() && f.getPuntos() == 3);
-            for (Partido p : c.getPartidos()) {                    // se juegan los partidos que faltan
+            // The missing matches are played.
+            for (Partido p : c.getPartidos()) {
                 if (!p.isJugado()) {
                     Partido datos = new Partido();
                     datos.copiarDatosDe(p);
@@ -1922,9 +1974,9 @@ public class SimulacionFormatos {
     }
 
     /**
-     * Noticias: el visitante propone (queda pendiente) y no puede aprobar; el administrador aprueba;
-     * los comentarios pasan por el filtro (sin censurar palabras inocentes) y no se aceptan archivos
-     * que no son imagenes. Todo a traves de ApiControlador, con los permisos reales.
+     * News: a fan proposes (left pending) and cannot approve; the organizer approves; comments pass the
+     * filter (without censoring innocent words) and files that are not images are rejected. All through
+     * ApiControlador, with the real permissions.
      */
     @SuppressWarnings("unchecked")
     private static void probarNoticias() {
@@ -1937,7 +1989,8 @@ public class SimulacionFormatos {
             alphasport.ui.ApiControlador api = new alphasport.ui.ApiControlador(servicio, new AutenticacionService(), noticias);
             String png = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(
                     new byte[]{(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 0});
-            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321")); // cuenta de prueba (aficionado)
+            // Test account (fan).
+            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321"));
             java.util.Map<String, Object> propuesta = api.ejecutar("noticia/proponer", java.util.Map.of(
                     "titulo", "Golazo en la final", "cuerpo", "Un visitante cuenta el gol del partido.", "autor", "Ana", "imagen", png));
             java.util.Map<String, Object> vistaVisitante = (java.util.Map<String, Object>) propuesta.get("noticias");
@@ -1959,7 +2012,8 @@ public class SimulacionFormatos {
             api.ejecutar("noticia/guardar", java.util.Map.of("titulo", "Comunicado oficial", "cuerpo", "La fecha 3 se juega el sábado."));
             boolean publicadas = noticias.publicadas().size() == 2 && noticias.pendientes().isEmpty()
                     && noticias.publicadas().stream().allMatch(alphasport.model.Noticia::isAprobado);
-            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321")); // cuenta de prueba (aficionado)
+            // Test account (fan).
+            api.ejecutar("login", java.util.Map.of("usuario", "visitante", "clave", "321"));
             api.ejecutar("noticia/comentar", java.util.Map.of("id", id, "autor", "Pedro",
                     "texto", "Que IDIOTAAA el arbitro, un hp. La pera del juez y el calculo bien."));
             String guardado = noticias.buscar(id).getComentarios().get(0).getTexto();
