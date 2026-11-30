@@ -12,28 +12,48 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Detalle de un partido: cara a cara, racha reciente de cada
- * equipo y alineaciones sobre la cancha segun la formacion elegida.
- *
- * Los equipos se reconocen por su NOMBRE, asi se cruzan los datos del campeonato
- * actual con los del historial (alli los ids de los equipos pueden ser otros).
- * Solo cuentan los partidos jugados ANTES del partido consultado.
+ * Detail of a match: head to head, recent form of each team and the line-ups on the pitch according to the chosen
+ * {@link Formacion}. Teams are matched by name so the active championship can be crossed with the history, where
+ * ids may differ. Only matches played before the requested one count.
  */
 public class DetallePartido {
 
-    /** Partidos que se muestran en el cara a cara y en la racha. */
+    /** Matches shown in the head to head. */
     public static final int MAXIMO_CARA_A_CARA = 10;
+    /** Matches shown in each team's recent form. */
     public static final int MAXIMO_RACHA = 5;
 
-    /** Un partido ya jugado, sin depender de ids (sirve para actual e historial). */
+    /**
+     * A played match described without ids, valid for the active championship and the history.
+     *
+     * @param competicion    championship name
+     * @param ronda          round or phase name
+     * @param fecha          match date
+     * @param local          home team name
+     * @param visitante      away team name
+     * @param golesLocal     home goals
+     * @param golesVisitante away goals
+     * @param ganador        winner name, or {@code null} for a draw
+     */
     public record Registro(String competicion, String ronda, String fecha, String local, String visitante,
             int golesLocal, int golesVisitante, String ganador) {
 
+        /**
+         * Tells whether the team played this match.
+         *
+         * @param equipo team name
+         * @return {@code true} if it was home or away
+         */
         public boolean juega(String equipo) {
             return mismo(local, equipo) || mismo(visitante, equipo);
         }
 
-        /** V (victoria), E (empate) o D (derrota) desde el punto de vista del equipo. */
+        /**
+         * Returns the result from the team's point of view.
+         *
+         * @param equipo team name
+         * @return {@code V} for a win, {@code E} for a draw or {@code D} for a loss
+         */
         public char resultadoPara(String equipo) {
             if (ganador == null) {
                 return 'E';
@@ -41,20 +61,46 @@ public class DetallePartido {
             return mismo(ganador, equipo) ? 'V' : 'D';
         }
 
+        /**
+         * Formats the score.
+         *
+         * @return the score as {@code home - away}
+         */
         public String marcador() {
             return golesLocal + " - " + golesVisitante;
         }
     }
 
-    /** Resumen del cara a cara: victorias de cada uno y empates. */
+    /**
+     * Head-to-head summary.
+     *
+     * @param victoriasLocal     wins of the home team
+     * @param empates            draws
+     * @param victoriasVisitante wins of the away team
+     */
     public record ResumenCaraACara(int victoriasLocal, int empates, int victoriasVisitante) {
     }
 
-    /** Una casilla de la cancha: linea 0 = portero, luego defensa, medio, ataque. jugador null = por confirmar. */
+    /**
+     * A slot on the pitch.
+     *
+     * @param linea   line: 0 goalkeeper, then defence, midfield and attack
+     * @param orden   position within the line, left to right
+     * @param jugador player in the slot, or {@code null} if not confirmed
+     */
     public record Puesto(int linea, int orden, Jugador jugador) {
     }
 
-   
+    /**
+     * Line-up of one team.
+     *
+     * @param formacion        formation text
+     * @param formacionElegida whether the formation was chosen or is the default
+     * @param confirmada       whether a starting eleven was recorded
+     * @param lineas           slots of each line, goalkeeper first
+     * @param suplentes        substitutes, ordered by line
+     * @param directorTecnico  coach, or {@code null}
+     */
     public record Alineacion(String formacion, boolean formacionElegida, boolean confirmada, List<List<Puesto>> lineas,
             List<Jugador> suplentes, DirectorTecnico directorTecnico) {
     }
@@ -68,6 +114,13 @@ public class DetallePartido {
     private final Alineacion alineacionLocal;
     private final Alineacion alineacionVisitante;
 
+    /**
+     * Builds the detail of a match.
+     *
+     * @param actual    active championship
+     * @param historial archived championships
+     * @param partido   match to describe
+     */
     public DetallePartido(Campeonato actual, List<Campeonato> historial, Partido partido) {
         this.partido = partido;
         this.local = actual.nombreDe(partido.getIdLocal());
@@ -114,6 +167,14 @@ public class DetallePartido {
                 ganador < 0 ? null : c.nombreDe(ganador)));
     }
 
+    /**
+     * Places the starting eleven on the pitch according to the formation, from left to right on each line.
+     *
+     * @param equipo         team, or {@code null}
+     * @param textoFormacion chosen formation, or blank for the default
+     * @param titulares      starters in selection order
+     * @return the line-up
+     */
     static Alineacion alineacion(Equipo equipo, String textoFormacion, List<Integer> titulares) {
         Formacion elegida = Formacion.desdeTexto(textoFormacion);
         Formacion formacion = elegida != null ? elegida : Formacion.POR_DEFECTO;
@@ -124,7 +185,7 @@ public class DetallePartido {
             }
         }
         boolean confirmada = !xi.isEmpty();
-        // Portero: el primero marcado como tal (o el primero de la lista si nadie lo es).
+        // Goalkeeper: the first one marked as such, or the first in the list if nobody is.
         Jugador portero = xi.stream().filter(j -> grupo(j) == 0).findFirst().orElse(xi.isEmpty() ? null : xi.get(0));
         List<Jugador> campo = new ArrayList<>(xi);
         campo.remove(portero);
@@ -139,7 +200,7 @@ public class DetallePartido {
             for (int k = 0; k < cantidades[l]; k++) {
                 deLinea.add(siguiente < campo.size() ? campo.get(siguiente++) : null);
             }
-            // dentro de la linea: izquierda -> centro -> derecha (las casillas vacias van al final)
+            // Within a line: left, centre, right; empty slots go last.
             deLinea.sort(Comparator.comparingInt((Jugador j) -> j == null ? 9 : lado(j)));
             List<Puesto> puestos = new ArrayList<>();
             for (int k = 0; k < deLinea.size(); k++) {
@@ -153,13 +214,23 @@ public class DetallePartido {
                 equipo == null ? null : equipo.getDirectorTecnico());
     }
 
-    /** 0 portero, 1 defensa, 2 mediocampo, 3 ataque (Jugador.getLinea); una posicion desconocida va al medio. */
+    /**
+     * Returns the player's line as in {@link Jugador#getLinea}; an unknown position goes to midfield.
+     *
+     * @param j player
+     * @return 0 goalkeeper, 1 defence, 2 midfield or 3 attack
+     */
     static int grupo(Jugador j) {
         int linea = j.getLinea();
         return linea == Jugador.SIN_LINEA ? 2 : linea;
     }
 
-    /** 0 izquierda, 1 centro, 2 derecha. */
+    /**
+     * Returns the side of the pitch from the position name.
+     *
+     * @param j player
+     * @return 0 left, 1 centre or 2 right
+     */
     static int lado(Jugador j) {
         String posicion = j.getPosicion() == null ? "" : j.getPosicion().toLowerCase(Locale.ROOT);
         return posicion.contains("izquierd") ? 0 : posicion.contains("derech") ? 2 : 1;
@@ -186,6 +257,11 @@ public class DetallePartido {
         return caraACara;
     }
 
+    /**
+     * Counts wins and draws in the head to head, from the home team's point of view.
+     *
+     * @return the head-to-head summary
+     */
     public ResumenCaraACara getResumenCaraACara() {
         int vl = 0, e = 0, vv = 0;
         for (Registro r : caraACara) {
