@@ -6,8 +6,8 @@ import java.io.Serializable;
 import java.util.ArrayList;
 
 /**
- * Noticia del torneo. La crea el administrador (publicada de una vez) o la propone un
- * visitante (queda pendiente hasta que el administrador la aprueba).
+ * Tournament news item with its {@link Comentario} list. The organizer creates it already published; a fan
+ * proposes it and it stays pending until the organizer approves it.
  */
 public class Noticia implements Serializable {
 
@@ -16,17 +16,33 @@ public class Noticia implements Serializable {
     private int id;
     private String titulo;
     private String cuerpo;
-    private String autor;                // nombre que se muestra («Administración», «Juan»...)
-    private Rol rolAutor;                // quien la envio: ORGANIZADOR o AFICIONADO
-    private String fecha;                // «2026-11-15 18:40»
-    private String imagenRuta = "";      // nombre del archivo de la foto ("" = sin foto)
-    private boolean aprobado;            // false = pendiente de moderacion
-    private String campeonato;           // codigo del campeonato al que pertenece (null = general, de antes de los varios campeonatos)
+    // Display name («Administración», «Juan»...).
+    private String autor;
+    // Who sent it: ORGANIZADOR or AFICIONADO.
+    private Rol rolAutor;
+    // «2026-11-15 18:40».
+    private String fecha;
+    // Photo file name ("" = no photo).
+    private String imagenRuta = "";
+    // false = pending moderation.
+    private boolean aprobado;
+    // Owning championship code (null = general, from before several championships existed).
+    private String campeonato;
     private ArrayList<Comentario> comentarios = new ArrayList<>();
 
     public Noticia() {
     }
 
+    /**
+     * Creates a news item, approved only when the author is an organizer.
+     *
+     * @param id       news id, or {@code 0} until stored
+     * @param titulo   title
+     * @param cuerpo   body
+     * @param autor    display name of the author
+     * @param rolAutor role of the author
+     * @param fecha    date as text
+     */
     public Noticia(int id, String titulo, String cuerpo, String autor, Rol rolAutor, String fecha) {
         this.id = id;
         this.titulo = titulo;
@@ -34,7 +50,7 @@ public class Noticia implements Serializable {
         this.autor = autor;
         this.rolAutor = rolAutor;
         this.fecha = fecha;
-        // Lo que crea el organizador sale publicado; lo que envia un aficionado espera aprobacion.
+        // Organizer posts go out published; fan proposals wait for approval.
         this.aprobado = rolAutor == Rol.ORGANIZADOR;
     }
 
@@ -42,7 +58,11 @@ public class Noticia implements Serializable {
         return id;
     }
 
-    /** Lo pone el repositorio al guardar. */
+    /**
+     * Sets the id; the repository calls it when storing the news item.
+     *
+     * @param id the new id
+     */
     public void setId(int id) {
         this.id = id;
     }
@@ -83,6 +103,11 @@ public class Noticia implements Serializable {
         this.imagenRuta = imagenRuta == null ? "" : imagenRuta;
     }
 
+    /**
+     * Tells whether the news item has a photo.
+     *
+     * @return {@code true} if it has one
+     */
     public boolean tieneImagen() {
         return !getImagenRuta().isEmpty();
     }
@@ -95,7 +120,11 @@ public class Noticia implements Serializable {
         this.aprobado = aprobado;
     }
 
-    /** Codigo del campeonato al que pertenece; null = noticia general. */
+    /**
+     * Returns the code of the owning championship.
+     *
+     * @return the code, or {@code null} for general news
+     */
     public String getCampeonato() {
         return campeonato;
     }
@@ -112,9 +141,9 @@ public class Noticia implements Serializable {
     }
 
     /**
-     * Lee una noticia de un archivo. Los archivos anteriores al registro de cuentas guardan el rol con su
-     * nombre viejo (ADMINISTRADOR o VISITANTE); quien lee el archivo lo entrega como otro enum y aqui se
-     * convierte por su nombre con {@link Rol#desdeGuardado}.
+     * Reads a news item from a file. Files older than account sign-up store the role under its former name
+     * ({@code ADMINISTRADOR} or {@code VISITANTE}); the reader hands it over as another enum and it is converted
+     * by name with {@link Rol#desdeGuardado}.
      */
     @SuppressWarnings("unchecked")
     private void readObject(ObjectInputStream entrada) throws IOException, ClassNotFoundException {
@@ -129,6 +158,7 @@ public class Noticia implements Serializable {
         imagenRuta = (String) campos.get("imagenRuta", "");
         aprobado = campos.get("aprobado", false);
         comentarios = (ArrayList<Comentario>) campos.get("comentarios", null);
-        campeonato = (String) campos.get("campeonato", null); // los archivos de antes no lo traen: noticia general
+        // Older files lack it, so the news item is general.
+        campeonato = (String) campos.get("campeonato", null);
     }
 }

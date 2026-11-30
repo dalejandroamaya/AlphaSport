@@ -4,30 +4,46 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * Ascenso o descenso de un equipo al pasar de temporada en una liga con divisiones. Lo guarda la temporada nueva:
- * es la constancia de por que el equipo esta en su division (de donde venia, a donde paso y en que puesto termino).
+ * Promotion or relegation of a team at a season change in a league with divisions. The new season stores it as
+ * the record of why the team is in its division: where it came from, where it went and where it finished.
  *
- * @param idEquipo            id del equipo en la temporada nueva
- * @param divisionAnterior    0 = Liga A, 1 = Liga B...
- * @param puesto              puesto con el que termino en su division la temporada anterior
- * @param temporadaAnterior   nombre de la temporada que se cerro
+ * @param idEquipo          team id in the new season
+ * @param nombreEquipo      team name
+ * @param divisionAnterior  previous division: 0 = Liga A, 1 = Liga B...
+ * @param divisionNueva     new division
+ * @param puesto            final position in its division in the previous season
+ * @param temporadaAnterior name of the closed season
  */
 public record MovimientoDivision(int idEquipo, String nombreEquipo, int divisionAnterior, int divisionNueva, int puesto,
         String temporadaAnterior) implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /** true si subio de division (un numero de division menor es una division mas alta). */
+    /**
+     * Tells whether the team was promoted; a lower division number is a higher division.
+     *
+     * @return {@code true} for a promotion
+     */
     public boolean isAscenso() {
         return divisionNueva < divisionAnterior;
     }
 
-    /** El mismo movimiento con el id que tiene el equipo en otro campeonato (al copiar los equipos). */
+    /**
+     * Returns the same movement with the team's id in another championship, used when copying teams.
+     *
+     * @param otroId team id in the other championship
+     * @return the movement with that id
+     */
     public MovimientoDivision conEquipo(int otroId) {
         return new MovimientoDivision(otroId, nombreEquipo, divisionAnterior, divisionNueva, puesto, temporadaAnterior);
     }
 
-    /** «Suben a la Liga A: X. Bajan a la Liga B: Y.» por cada par de divisiones; "" si no hay movimientos. */
+    /**
+     * Summarizes the movements as «Suben a la Liga A: X. Bajan a la Liga B: Y.» for each pair of divisions.
+     *
+     * @param movimientos movements of the season
+     * @return the summary, or {@code ""} if there are none
+     */
     public static String resumen(List<MovimientoDivision> movimientos) {
         StringBuilder texto = new StringBuilder();
         int ultima = movimientos.stream().mapToInt(m -> Math.max(m.divisionAnterior(), m.divisionNueva())).max().orElse(0);

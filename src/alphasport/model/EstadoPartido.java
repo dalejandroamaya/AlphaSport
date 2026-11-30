@@ -1,8 +1,12 @@
 package alphasport.model;
 
+/**
+ * State of a {@link Partido}; only {@link #JUGADO} matches count in the tables.
+ */
 public enum EstadoPartido {
     PENDIENTE("Pendiente"),
-    EN_JUEGO("En juego"), // se esta jugando: marcador, tarjetas y cambios en vivo, aun no cuenta en la tabla
+    /** Being played: live score, cards and substitutions that do not count in the table yet. */
+    EN_JUEGO("En juego"),
     JUGADO("Jugado"),
     APLAZADO("Aplazado"),
     SUSPENDIDO("Suspendido");

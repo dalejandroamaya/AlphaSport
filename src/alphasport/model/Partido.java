@@ -4,28 +4,37 @@ import java.io.Serializable;
 import java.util.ArrayList;
 
 /**
- * Antes Partido heredaba de Campeonato (un partido NO es un campeonato).
- * Ahora es una clase independiente que guarda a que fase, grupo y ronda
- * pertenece, ademas del marcador, penales, tarjetas y datos de programacion.
+ * Match of a {@link Campeonato}: the phase, group, round and bracket it belongs to, its schedule, score and
+ * penalties, and the {@link Gol}, {@link Tarjeta} and {@link Cambio} records, line-ups and formations. It also
+ * holds the [REQ-07] public vote: its duration, early closing and the {@link VotoJugador} list.
  */
 public class Partido implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    /** Penalty score of a match without a shootout. */
     public static final int SIN_PENALES = -1;
-    /** Horas que dura la votacion del publico si el administrador no elige otra duracion. */
+    /** Hours the public vote lasts when the organizer picks no other duration. */
     public static final int HORAS_VOTACION_POR_DEFECTO = 6;
 
     private int id;
-    private int paso;          // en que "avance" del campeonato se genero
-    private int indiceFase;    // posicion de la fase dentro del campeonato
-    private String grupo = ""; // "A", "B"... solo en fases de grupos
-    private int ronda;         // jornada (fases de tabla) o ronda (eliminatorias)
+    // Championship step ("advance") that generated it.
+    private int paso;
+    // Index of the phase within the championship.
+    private int indiceFase;
+    // "A", "B"... only in group phases.
+    private String grupo = "";
+    // Match day (table phases) or round (knockout).
+    private int ronda;
     private String nombreRonda = "";
-    private String serie = ""; // identifica la llave (ida y vuelta comparten serie)
-    private int pierna;        // 0 = partido unico, 1 = ida, 2 = vuelta
-    private String llave = ""; // doble eliminacion: Ganadores / Perdedores / Gran final
-    private boolean eliminatorio; // si es true el partido o la serie necesita un ganador
+    // Identifies the tie; both legs share it.
+    private String serie = "";
+    // 0 = single match, 1 = first leg, 2 = second leg.
+    private int pierna;
+    // Double elimination: Ganadores / Perdedores / Gran final.
+    private String llave = "";
+    // When true the match or tie needs a winner.
+    private boolean eliminatorio;
 
     private int idLocal;
     private int idVisitante;
@@ -41,8 +50,10 @@ public class Partido implements Serializable {
     private int rojasVisitante;
     private ArrayList<Tarjeta> tarjetas = new ArrayList<>();
     private ArrayList<Cambio> cambios = new ArrayList<>();
-    private ArrayList<Gol> goles = new ArrayList<>();                 // goles por jugador (null en archivos anteriores)
-    private ArrayList<Integer> titularesLocal = new ArrayList<>();     // ids del XI inicial
+    // Goals per player (null in older files).
+    private ArrayList<Gol> goles = new ArrayList<>();
+    // Ids of the starting eleven.
+    private ArrayList<Integer> titularesLocal = new ArrayList<>();
     private ArrayList<Integer> titularesVisitante = new ArrayList<>();
     private String formacionLocal;
     private String formacionVisitante;
@@ -53,44 +64,83 @@ public class Partido implements Serializable {
     private String observaciones = "";
 
    
-    private Boolean walkover = false; // null en archivos anteriores: alli solo lo decia la observacion
+    // Null in older files, where only the notes said so.
+    private Boolean walkover = false;
     private long finalizadoEn;
-    private int horasVotacion;      // 0 = por defecto (asi llegan los partidos de archivos anteriores)
-    private long votacionCerradaEn; // hora en que el administrador la cerro antes de tiempo; 0 = no la cerro
+    // 0 = default, as matches from older files arrive.
+    private int horasVotacion;
+    // Time the organizer closed the vote early; 0 = not closed.
+    private long votacionCerradaEn;
     private ArrayList<VotoJugador> votos = new ArrayList<>();
 
     public Partido() {
     }
 
+    /**
+     * Creates a pending match.
+     *
+     * @param id          match id
+     * @param idLocal     home team id
+     * @param idVisitante away team id
+     */
     public Partido(int id, int idLocal, int idVisitante) {
         this.id = id;
         this.idLocal = idLocal;
         this.idVisitante = idVisitante;
     }
 
+    /**
+     * Tells whether the match has been played.
+     *
+     * @return {@code true} in state {@link EstadoPartido#JUGADO}
+     */
     public boolean isJugado() {
         return estado == EstadoPartido.JUGADO;
     }
 
+    /**
+     * Tells whether both penalty scores are recorded.
+     *
+     * @return {@code true} if there was a shootout
+     */
     public boolean tienePenales() {
         return penalesLocal != SIN_PENALES && penalesVisitante != SIN_PENALES;
     }
 
+    /**
+     * Tells whether a team plays this match.
+     *
+     * @param idEquipo team id
+     * @return {@code true} if it is home or away
+     */
     public boolean involucra(int idEquipo) {
         return idLocal == idEquipo || idVisitante == idEquipo;
     }
 
+    /**
+     * Returns the rival of a team in this match.
+     *
+     * @param idEquipo team id
+     * @return the other team's id
+     */
     public int getRival(int idEquipo) {
         return idLocal == idEquipo ? idVisitante : idLocal;
     }
 
+    /**
+     * Returns the goals a team scored in this match.
+     *
+     * @param idEquipo team id
+     * @return the team's goals
+     */
     public int getGolesDe(int idEquipo) {
         return idLocal == idEquipo ? golesLocal : golesVisitante;
     }
 
     /**
-     * Ganador de este partido (contando penales). Devuelve -1 si no se ha
-     * jugado o si quedo empatado sin penales.
+     * Returns the winner of this match, counting penalties.
+     *
+     * @return the winning team id, or {@code -1} if unplayed or drawn without penalties
      */
     public int getGanador() {
         if (!isJugado()) {
@@ -109,7 +159,7 @@ public class Partido implements Serializable {
     }
 
     /**
-     * Deja el partido como no jugado (por ejemplo para corregir un error).
+     * Resets the match to unplayed, for example to fix a mistake, clearing the result, records and votes.
      */
     public void reiniciarResultado() {
         estado = EstadoPartido.PENDIENTE;
@@ -124,7 +174,7 @@ public class Partido implements Serializable {
         getTarjetas().clear();
         getCambios().clear();
         getGoles().clear();
-        // El XI inicial, la formacion y las horas de votacion NO se borran: se deciden antes del pitazo.
+        // The starting eleven, formation and vote hours are kept: they are decided before kick-off.
         walkover = false;
         finalizadoEn = 0;
         votacionCerradaEn = 0;
@@ -132,8 +182,9 @@ public class Partido implements Serializable {
     }
 
     /**
-     * Copia el resultado y los datos de programacion de otro partido
-     * (se usa al editar: el dialogo trabaja sobre una copia).
+     * Copies the result, records, schedule and votes of another match; editing works on such a copy.
+     *
+     * @param otro match to copy from
      */
     public void copiarDatosDe(Partido otro) {
         estado = otro.estado;
@@ -175,9 +226,14 @@ public class Partido implements Serializable {
         }
     }
 
-    /** true si se gano por W.O.: no se jugo, asi que no tiene notas ni votacion. */
+    /**
+     * Tells whether the match was won by walkover; it was not played, so it has no ratings or vote.
+     *
+     * @return {@code true} for a walkover
+     */
     public boolean isWalkover() {
-        if (walkover == null) { // archivos guardados antes de existir este dato
+        // Files saved before this field existed.
+        if (walkover == null) {
             walkover = isJugado() && observaciones != null
                     && (observaciones.startsWith("W.O. a favor de ") || observaciones.startsWith("W.O. por retiro de "));
         }
@@ -188,12 +244,21 @@ public class Partido implements Serializable {
         this.walkover = walkover;
     }
 
-    /** El resultado sigue siendo el de un W.O.: 3-0 y sin nada registrado de un partido jugado. */
+    /**
+     * Tells whether the result is still a walkover's: 3-0 with nothing recorded from a played match.
+     *
+     * @return {@code true} if it looks like a walkover result
+     */
     public boolean tieneResultadoDeWalkover() {
         return isJugado() && Math.max(golesLocal, golesVisitante) == 3 && Math.min(golesLocal, golesVisitante) == 0
                 && getGoles().isEmpty() && getTarjetas().isEmpty() && getCambios().isEmpty();
     }
 
+    /**
+     * Returns the score for display, with penalties when there were any.
+     *
+     * @return the score, or {@code vs} if unplayed
+     */
     public String getMarcador() {
         if (!isJugado()) {
             return "vs";
@@ -205,7 +270,6 @@ public class Partido implements Serializable {
         return texto;
     }
 
-    // ---------------- getters y setters ----------------
     public int getId() {
         return id;
     }
@@ -375,14 +439,16 @@ public class Partido implements Serializable {
     }
 
     public ArrayList<Tarjeta> getTarjetas() {
-        if (tarjetas == null) { // archivos guardados antes de existir las tarjetas por jugador
+        // Files saved before per-player cards existed.
+        if (tarjetas == null) {
             tarjetas = new ArrayList<>();
         }
         return tarjetas;
     }
 
     public ArrayList<Cambio> getCambios() {
-        if (cambios == null) { // archivos guardados antes de existir los cambios
+        // Files saved before substitutions existed.
+        if (cambios == null) {
             cambios = new ArrayList<>();
         }
         return cambios;
@@ -405,7 +471,8 @@ public class Partido implements Serializable {
     }
 
     public ArrayList<Integer> getTitularesLocal() {
-        if (titularesLocal == null) { // archivos guardados antes de existir el XI inicial
+        // Files saved before the starting eleven existed.
+        if (titularesLocal == null) {
             titularesLocal = new ArrayList<>();
         }
         return titularesLocal;
@@ -418,23 +485,42 @@ public class Partido implements Serializable {
         return titularesVisitante;
     }
 
+    /**
+     * Returns the starting eleven of a team in this match.
+     *
+     * @param idEquipo team id
+     * @return the player ids
+     */
     public ArrayList<Integer> getTitularesDe(int idEquipo) {
         return idEquipo == idLocal ? getTitularesLocal() : getTitularesVisitante();
     }
 
+    /**
+     * Sets both starting elevens.
+     *
+     * @param local     home player ids
+     * @param visitante away player ids
+     */
     public void setTitulares(ArrayList<Integer> local, ArrayList<Integer> visitante) {
         this.titularesLocal = local;
         this.titularesVisitante = visitante;
     }
 
+    /**
+     * Tells whether the match is being played.
+     *
+     * @return {@code true} in state {@link EstadoPartido#EN_JUEGO}
+     */
     public boolean isEnJuego() {
         return estado == EstadoPartido.EN_JUEGO;
     }
 
     /**
-     * Guarda las tarjetas por jugador y actualiza los totales por equipo
-     * (los usa el criterio de juego limpio de la tabla). Se pasa el id del
-     * equipo local porque este objeto puede ser solo una copia de los datos.
+     * Stores the per-player cards and updates the per-team totals used by the fair-play tiebreaker. The home team
+     * id is passed because this object may only be a copy of the data.
+     *
+     * @param tarjetas      cards of the match
+     * @param idEquipoLocal home team id
      */
     public void setTarjetas(ArrayList<Tarjeta> tarjetas, int idEquipoLocal) {
         this.tarjetas = tarjetas;
@@ -499,7 +585,11 @@ public class Partido implements Serializable {
         this.finalizadoEn = finalizadoEn;
     }
 
-    /** Horas que dura la votacion del publico desde el final del partido. */
+    /**
+     * Returns how many hours the public vote lasts after the match ends.
+     *
+     * @return the hours, or {@link #HORAS_VOTACION_POR_DEFECTO} when unset
+     */
     public int getHorasVotacion() {
         return horasVotacion > 0 ? horasVotacion : HORAS_VOTACION_POR_DEFECTO;
     }
@@ -508,7 +598,11 @@ public class Partido implements Serializable {
         this.horasVotacion = horasVotacion;
     }
 
-    /** Hora (ms) en que el administrador cerro la votacion antes de tiempo; 0 = no la cerro. */
+    /**
+     * Returns when the organizer closed the vote early.
+     *
+     * @return the time in ms, or {@code 0} if not closed early
+     */
     public long getVotacionCerradaEn() {
         return votacionCerradaEn;
     }
@@ -531,21 +625,41 @@ public class Partido implements Serializable {
                 + ", marcador=" + getMarcador() + ", estado=" + estado + '}';
     }
 
-    /** Formacion del local ("" si el entrenador no la ha elegido). */
+    /**
+     * Returns the home formation.
+     *
+     * @return the formation text, or {@code ""} if the coach has not chosen one
+     */
     public String getFormacionLocal() {
         return formacionLocal == null ? "" : formacionLocal;
     }
 
+    /**
+     * Returns the away formation.
+     *
+     * @return the formation text, or {@code ""} if the coach has not chosen one
+     */
     public String getFormacionVisitante() {
         return formacionVisitante == null ? "" : formacionVisitante;
     }
 
-    /** Formacion del equipo indicado ("" si no la ha elegido). */
+    /**
+     * Returns the formation of a team in this match.
+     *
+     * @param idEquipo team id
+     * @return the formation text, or {@code ""} if not chosen
+     */
     public String getFormacionDe(int idEquipo) {
         return idEquipo == idLocal ? getFormacionLocal() : getFormacionVisitante();
     }
 
-    /** Guarda las formaciones; "" o null = sin definir. Se validan con {@link Formacion#desdeTexto}. */
+    /**
+     * Sets both formations, checked with {@link Formacion#desdeTexto}; {@code ""} or {@code null} leaves one unset.
+     *
+     * @param local     home formation
+     * @param visitante away formation
+     * @throws IllegalArgumentException if a formation is unknown
+     */
     public void setFormaciones(String local, String visitante) {
         this.formacionLocal = normalizarFormacion(local);
         this.formacionVisitante = normalizarFormacion(visitante);

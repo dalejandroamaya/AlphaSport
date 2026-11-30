@@ -1,10 +1,14 @@
 package alphasport.model;
 
+/**
+ * Player of an {@link Equipo}: a {@link Persona} with shirt number, position, photo and a person code that follows
+ * them across seasons and history copies. {@link #POR_LINEA} orders a squad from goalkeeper to attack.
+ */
 public class Jugador extends Persona {
 
     private static final long serialVersionUID = 1L;
 
-    /** Posiciones especificas agrupadas por linea (las que se usan en todo el futbol). */
+    /** Specific positions grouped by line, as used across football; the first item of each group is the line. */
     public static final String[][] GRUPOS_POSICIONES = {
         {"Portería", "Portero"},
         {"Defensa", "Defensa central", "Líbero", "Lateral derecho", "Lateral izquierdo", "Carrilero derecho", "Carrilero izquierdo"},
@@ -13,23 +17,27 @@ public class Jugador extends Persona {
         {"Ataque", "Mediapunta", "Extremo derecho", "Extremo izquierdo", "Segundo delantero", "Delantero centro"}
     };
 
+    /** Every specific position of {@link #GRUPOS_POSICIONES}, without the line names. */
     public static final String[] POSICIONES = java.util.Arrays.stream(GRUPOS_POSICIONES)
             .flatMap(g -> java.util.Arrays.stream(g).skip(1)).toArray(String[]::new);
 
-    /** Linea de una posicion que no esta en el catalogo: va al final de la plantilla. */
+    /** Line of a position outside the catalog; it goes at the end of the squad. */
     public static final int SIN_LINEA = GRUPOS_POSICIONES.length;
 
     /**
-     * Orden natural de una plantilla: Porteria, Defensa, Mediocampo y Ataque (el orden de GRUPOS_POSICIONES);
-     * dentro de cada linea, por dorsal y luego por nombre.
+     * Natural squad order: goalkeeper, defense, midfield and attack (the order of {@link #GRUPOS_POSICIONES}), then
+     * by shirt number and name within each line.
      */
     public static final java.util.Comparator<Jugador> POR_LINEA = java.util.Comparator.comparingInt(Jugador::getLinea)
             .thenComparingInt(Jugador::getDorsal)
             .thenComparing(j -> j.getNombre() == null ? "" : j.getNombre(), String.CASE_INSENSITIVE_ORDER);
 
     /**
-     * Linea de una posicion segun GRUPOS_POSICIONES: 0 Porteria, 1 Defensa, 2 Mediocampo, 3 Ataque; SIN_LINEA si
-     * no esta en el catalogo (sin distinguir mayusculas ni espacios alrededor).
+     * Returns the line of a position by {@link #GRUPOS_POSICIONES}, ignoring case and surrounding spaces.
+     *
+     * @param posicion position name
+     * @return {@code 0} goalkeeper, {@code 1} defense, {@code 2} midfield, {@code 3} attack, or {@link #SIN_LINEA}
+     *         if it is not in the catalog
      */
     public static int lineaDe(String posicion) {
         String buscada = posicion == null ? "" : posicion.trim();
@@ -43,17 +51,27 @@ public class Jugador extends Persona {
         return SIN_LINEA;
     }
 
-    private int id; // no cambia aunque se edite el dorsal (lo usan las tarjetas)
+    // Stays the same when the shirt number is edited; cards refer to it.
+    private int id;
     private int dorsal;
     private String posicion;
-    private String foto; // nombre de la foto tipo cedula (datos/imagenes); null o "" = sin foto (se ve «NN»)
-    // La misma persona en todas las temporadas y copias del historial. Es un UUID para que un respaldo de otra
-    // base nunca se confunda con alguien de esta.
+    // ID-style photo name; null or "" means no photo («NN» is shown).
+    private String foto;
+    // The same person across seasons and history copies. A UUID, so a backup from another database is never
+    // mistaken for someone here.
     private String codigoPersona = nuevoCodigo();
 
     public Jugador() {
     }
 
+    /**
+     * Creates a player with a new person code.
+     *
+     * @param nombre    full name
+     * @param documento identity document
+     * @param dorsal    shirt number
+     * @param posicion  position name
+     */
     public Jugador(String nombre, String documento, int dorsal, String posicion) {
         super(nombre, documento);
         this.dorsal = dorsal;
@@ -84,12 +102,20 @@ public class Jugador extends Persona {
         this.posicion = posicion;
     }
 
-    /** Linea de su posicion (ver {@link #lineaDe(String)}). */
+    /**
+     * Returns the line of this player's position.
+     *
+     * @return the line, as {@link #lineaDe(String)} computes it
+     */
     public int getLinea() {
         return lineaDe(posicion);
     }
 
-    /** Foto tipo cedula del jugador ("" si no tiene). */
+    /**
+     * Returns the player's ID-style photo name.
+     *
+     * @return the name, or {@code ""} without photo
+     */
     public String getFoto() {
         return foto == null ? "" : foto;
     }
@@ -98,21 +124,34 @@ public class Jugador extends Persona {
         this.foto = foto == null ? "" : foto;
     }
 
-    /** Codigo de la persona (UUID): no cambia aunque el jugador pase a otra temporada o se edite. */
+    /**
+     * Returns the person code, a UUID that survives season changes and edits.
+     *
+     * @return the person code
+     */
     public String getCodigoPersona() {
         return codigoPersona;
     }
 
-    /** null o vacio = una persona nueva. */
+    /**
+     * Sets the person code; {@code null} or blank makes this a new person.
+     *
+     * @param codigoPersona person code
+     */
     public void setCodigoPersona(String codigoPersona) {
         this.codigoPersona = codigoPersona == null || codigoPersona.isBlank() ? nuevoCodigo() : codigoPersona;
     }
 
+    /**
+     * Creates a new random person code.
+     *
+     * @return a UUID text
+     */
     public static String nuevoCodigo() {
         return java.util.UUID.randomUUID().toString();
     }
 
-    /** Los archivos anteriores no traen el codigo: cada jugador queda como una persona nueva. */
+    /** Gives a new person code to players from older files, which lack it. */
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (codigoPersona == null || codigoPersona.isBlank()) {

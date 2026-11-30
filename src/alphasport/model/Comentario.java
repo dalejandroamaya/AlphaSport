@@ -3,8 +3,8 @@ package alphasport.model;
 import java.io.Serializable;
 
 /**
- * Comentario de una noticia publicada. El texto se guarda ya filtrado (las palabras
- * prohibidas quedan como «***»), asi nunca se muestra el original.
+ * Comment on a published {@link Noticia}. The text is stored already filtered (banned words become {@code ***}),
+ * so the original is never shown.
  */
 public class Comentario implements Serializable {
 
@@ -18,6 +18,14 @@ public class Comentario implements Serializable {
     public Comentario() {
     }
 
+    /**
+     * Creates a comment.
+     *
+     * @param id    comment id, or {@code 0} until stored
+     * @param autor author name
+     * @param texto filtered text
+     * @param fecha date as text
+     */
     public Comentario(int id, String autor, String texto, String fecha) {
         this.id = id;
         this.autor = autor;
@@ -29,7 +37,11 @@ public class Comentario implements Serializable {
         return id;
     }
 
-    /** Lo pone el repositorio al guardar. */
+    /**
+     * Sets the id; the repository calls it when storing the comment.
+     *
+     * @param id the new id
+     */
     public void setId(int id) {
         this.id = id;
     }

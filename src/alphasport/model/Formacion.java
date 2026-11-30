@@ -3,9 +3,8 @@ package alphasport.model;
 import java.util.Arrays;
 
 /**
- * Formaciones tacticas que el entrenador puede elegir para un partido.
- * Cada formacion son las lineas de jugadores de campo, de atras hacia adelante
- * (el portero no se cuenta): 4-4-2 = 4 defensas, 4 mediocampistas, 2 delanteros.
+ * Tactical formations the coach can pick for a {@link Partido}. Each one lists the outfield lines from back to
+ * front, without the goalkeeper: {@code 4-4-2} means 4 defenders, 4 midfielders and 2 forwards.
  */
 public enum Formacion {
     F_4_4_2("4-4-2"),
@@ -34,11 +33,22 @@ public enum Formacion {
     }
 
     
+    /**
+     * Returns the number of players in each line, from back to front.
+     *
+     * @return a copy of the lines
+     */
     public int[] getLineas() {
         return lineas.clone();
     }
 
    
+    /**
+     * Finds a formation by its text, such as {@code 4-4-2}.
+     *
+     * @param texto formation text
+     * @return the formation, or {@code null} if the text is blank or unknown
+     */
     public static Formacion desdeTexto(String texto) {
         if (texto == null || texto.isBlank()) {
             return null;

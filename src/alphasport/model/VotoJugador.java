@@ -3,9 +3,9 @@ package alphasport.model;
 import java.io.Serializable;
 
 /**
- * Voto de un visitante a un jugador en un partido: nota entera del 1 al 10.
- * El dispositivo es un identificador anonimo (no un dato personal) que evita votar
- * dos veces al mismo jugador en el mismo partido desde el mismo navegador o equipo.
+ * [REQ-07] A fan's vote for a {@link Jugador} in a {@link Partido}: a whole score from 1 to 10. The device is an
+ * anonymous id, not personal data, that prevents voting twice for the same player in the same match from the same
+ * browser or computer.
  */
 public class VotoJugador implements Serializable {
 
@@ -17,8 +17,17 @@ public class VotoJugador implements Serializable {
     private final int idJugador;
     private final int valor;
     private final String dispositivo;
-    private final long fecha; // milisegundos desde 1970 (marca de tiempo del voto)
+    // Vote timestamp in milliseconds since 1970.
+    private final long fecha;
 
+    /**
+     * Creates a vote.
+     *
+     * @param idJugador   rated player id
+     * @param valor       score from {@value #MINIMO} to {@value #MAXIMO}
+     * @param dispositivo anonymous device id
+     * @param fecha       timestamp in milliseconds since 1970
+     */
     public VotoJugador(int idJugador, int valor, String dispositivo, long fecha) {
         this.idJugador = idJugador;
         this.valor = valor;
@@ -42,7 +51,11 @@ public class VotoJugador implements Serializable {
         return fecha;
     }
 
-    /** Copia independiente (la usa Partido.copiarDatosDe al editar el partido). */
+    /**
+     * Returns an independent copy, used by {@link Partido#copiarDatosDe} when editing the match.
+     *
+     * @return the copy
+     */
     public VotoJugador copia() {
         return new VotoJugador(idJugador, valor, dispositivo, fecha);
     }

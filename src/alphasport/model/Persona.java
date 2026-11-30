@@ -3,8 +3,7 @@ package alphasport.model;
 import java.io.Serializable;
 
 /**
- * Clase base para las personas que pertenecen a un equipo
- * (jugadores y director tecnico).
+ * Base class of the people who belong to an {@link Equipo}: {@link Jugador} and {@link DirectorTecnico}.
  */
 public abstract class Persona implements Serializable {
 
@@ -38,7 +37,9 @@ public abstract class Persona implements Serializable {
     }
 
     /**
-     * Cada tipo de persona indica su rol dentro del equipo.
+     * Returns the role of this person within the team.
+     *
+     * @return the role name
      */
     public abstract String getRol();
 
