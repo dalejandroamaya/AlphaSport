@@ -3,15 +3,18 @@ package alphasport.service;
 import java.util.List;
 
 /**
- * Convierte lo que hizo un jugador en un partido en puntos. Cada conjunto de reglas es una implementacion:
- * la nota del partido ({@link PuntuacionNotaPartido}) y, mas adelante, los puntos del modo Fantasy, sin tocar
- * {@link CalculadoraCalificaciones}.
+ * Turns what a player did in a match into points. Each set of rules is an implementation, such as the match
+ * rating {@link PuntuacionNotaPartido}, so new scoring schemes need no change in {@link CalculadoraCalificaciones}.
  */
 public interface ReglaPuntuacion {
 
     /**
-     * Puntos del jugador. En {@code desglose} se agrega la explicacion linea por linea
-     * (por ejemplo «Gol ×2: +2.0»), la que ve el usuario.
+     * Scores a player's performance.
+     *
+     * @param desempeno what the player did in the match
+     * @param desglose  list that receives the line-by-line explanation shown to the user, for example
+     *                  {@code Gol ×2: +2.0}
+     * @return the points
      */
     double puntuar(DesempenoJugador desempeno, List<String> desglose);
 }
