@@ -3,9 +3,9 @@ package alphasport.ui.escritorio;
 import java.util.prefs.Preferences;
 
 /**
- * Ultimo campeonato que siguio cada Aficionado en este equipo: se guarda en las preferencias del usuario de
- * Windows (como {@link Dispositivo}), asi al volver a entrar se abre el mismo. Solo es una comodidad: si no hay
- * preferencias, no se recuerda y no pasa nada. La web hace lo mismo con localStorage.
+ * Last championship each fan followed on this computer, kept in the Windows user preferences like
+ * {@link Dispositivo}, so the same one opens on the next sign-in. It is only a convenience: without preferences
+ * nothing is remembered and nothing fails. The web does the same with {@code localStorage}.
  */
 final class CampeonatoSeguido {
 
@@ -14,16 +14,27 @@ final class CampeonatoSeguido {
     private CampeonatoSeguido() {
     }
 
-    /** Codigo del campeonato que seguia ese usuario; null si ninguno. */
+    /**
+     * Returns the championship the user was following.
+     *
+     * @param usuario username
+     * @return the championship code, or {@code null} if none
+     */
     static String de(String usuario) {
         try {
             return Preferences.userNodeForPackage(CampeonatoSeguido.class).get(PREFIJO + usuario, null);
         } catch (RuntimeException e) {
-            return null; // sin preferencias: como si no hubiera ninguno
+            // Without preferences, as if there were none.
+            return null;
         }
     }
 
-    /** Recuerda ese campeonato para el usuario; null lo olvida. */
+    /**
+     * Remembers the championship for the user.
+     *
+     * @param usuario username
+     * @param codigo  championship code, or {@code null} to forget it
+     */
     static void recordar(String usuario, String codigo) {
         try {
             Preferences p = Preferences.userNodeForPackage(CampeonatoSeguido.class);
@@ -33,7 +44,7 @@ final class CampeonatoSeguido {
                 p.put(PREFIJO + usuario, codigo);
             }
         } catch (RuntimeException e) {
-            // sin preferencias: no se recuerda
+            // Without preferences nothing is remembered.
         }
     }
 }

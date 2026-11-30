@@ -3,9 +3,9 @@ package alphasport.model;
 import java.io.Serializable;
 
 /**
- * Sustitucion hecha durante un partido: en el minuto indicado sale un jugador
- * y entra otro del mismo equipo. Guarda copia del nombre y del dorsal por si
- * el jugador se edita o se borra despues.
+ * Substitution made during a {@link Partido}: at the given minute one {@link Jugador} leaves and another of the
+ * same team comes in. It keeps a copy of both names and shirt numbers in case the players are edited or deleted
+ * later.
  */
 public class Cambio implements Serializable {
 
@@ -23,6 +23,14 @@ public class Cambio implements Serializable {
     public Cambio() {
     }
 
+    /**
+     * Creates a substitution, copying the names and numbers of both players.
+     *
+     * @param idEquipo team id
+     * @param minuto   minute of the substitution
+     * @param sale     player leaving the pitch
+     * @param entra    player coming in
+     */
     public Cambio(int idEquipo, int minuto, Jugador sale, Jugador entra) {
         this.idEquipo = idEquipo;
         this.minuto = minuto;
@@ -34,6 +42,11 @@ public class Cambio implements Serializable {
         this.dorsalEntra = entra.getDorsal();
     }
 
+    /**
+     * Returns an independent copy of this substitution.
+     *
+     * @return the copy
+     */
     public Cambio copia() {
         Cambio c = new Cambio();
         c.idEquipo = idEquipo;

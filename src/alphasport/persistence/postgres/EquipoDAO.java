@@ -11,25 +11,56 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tablas equipos, directores_tecnicos y jugadores.
+ * Data access for the {@code equipos}, {@code directores_tecnicos} and {@code jugadores} tables. Each player
+ * row points to a {@code personas} row, the same person across seasons.
  */
 final class EquipoDAO {
 
-    /** Numero del equipo -> id. */
+    /**
+     * Maps each team number of a tournament to its database id.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @return team number to team id
+     * @throws SQLException if the query fails
+     */
     Map<Integer, Integer> ids(Connection con, int idTorneo) throws SQLException {
         return Sql.mapa(con, "SELECT numero, id FROM equipos WHERE torneo_id = ?", idTorneo);
     }
 
-    /** Numero del jugador (activo o no) -> id. */
+    /**
+     * Maps each player number of a tournament, active or not, to its database id.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @return player number to player id
+     * @throws SQLException if the query fails
+     */
     Map<Integer, Integer> idsJugadores(Connection con, int idTorneo) throws SQLException {
         return Sql.mapa(con, "SELECT numero, id FROM jugadores WHERE torneo_id = ?", idTorneo);
     }
 
+    /**
+     * Deletes a team.
+     *
+     * @param con      open connection
+     * @param idEquipo database id of the team
+     * @throws SQLException if the statement fails
+     */
     void eliminar(Connection con, int idEquipo) throws SQLException {
         Sql.cambiar(con, "DELETE FROM equipos WHERE id = ?", idEquipo);
     }
 
-    /** Crea o actualiza el equipo con su tecnico y su plantilla. */
+    /**
+     * Inserts or updates a team with its coach and squad.
+     *
+     * @param con        open connection
+     * @param idTorneo   database id of the tournament
+     * @param e          team to store
+     * @param orden      position of the team in the list
+     * @param idDivision database id of the team's division
+     * @throws SQLException if a statement fails
+     */
     void guardar(Connection con, int idTorneo, Equipo e, int orden, int idDivision) throws SQLException {
         int id = Sql.insertar(con, """
                 INSERT INTO equipos (torneo_id, numero, nombre, estadio, escudo_ruta, division_id, retirado, orden)
@@ -39,7 +70,7 @@ final class EquipoDAO {
                 RETURNING id""",
                 idTorneo, e.getId(), e.getNombreEquipo(), Sql.texto(e.getEstadio()), Sql.nulo(e.getEscudo()), idDivision, e.isRetirado(), orden);
         guardarTecnico(con, id, e.getDirectorTecnico());
-        // Quien ya no esta en la plantilla queda inactivo: sus goles, tarjetas y votos lo siguen usando.
+        // Players no longer in the squad stay as inactive rows because their goals, cards and votes refer to them.
         Sql.cambiar(con, "UPDATE jugadores SET activo = FALSE WHERE equipo_id = ? AND activo", id);
         int posicion = 0;
         for (Jugador j : e.getJugadores()) {
@@ -59,8 +90,8 @@ final class EquipoDAO {
     }
 
     /**
-     * es_capitan no se toca: todavia no se edita en el programa. La persona se busca por su codigo y toma el
-     * ultimo nombre y documento; la fila del jugador guarda los de esta temporada.
+     * Upserts the person by its code and the player row of this season; {@code es_capitan} is left untouched
+     * because the program does not edit it.
      */
     private void guardarJugador(Connection con, int idTorneo, int idEquipo, Jugador j, int orden) throws SQLException {
         int persona = Sql.insertar(con, """
@@ -78,8 +109,17 @@ final class EquipoDAO {
     }
 
     /**
-     * Jugador que aparece en un partido pero ya no esta en la plantilla (archivos anteriores): se crea inactivo
-     * con los datos que guardo el partido.
+     * Creates an inactive player for someone who appears in a match but is no longer in the squad, as happens
+     * with data migrated from the old files.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @param idEquipo database id of the team
+     * @param numero   player number inside the tournament
+     * @param nombre   name recorded by the match; {@code Jugador retirado} if blank
+     * @param dorsal   shirt number, clamped to 0..99
+     * @return the database id of the new player
+     * @throws SQLException if a statement fails
      */
     int crearInactivo(Connection con, int idTorneo, int idEquipo, int numero, String nombre, int dorsal) throws SQLException {
         String limpio = nombre == null || nombre.isBlank() ? "Jugador retirado" : nombre;
@@ -89,7 +129,14 @@ final class EquipoDAO {
                 idTorneo, idEquipo, persona, numero, limpio, Math.max(0, Math.min(99, dorsal)));
     }
 
-    /** Equipos del torneo con su tecnico y su plantilla activa. */
+    /**
+     * Reads the teams of a tournament with their coach and active squad.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @return the teams in list order
+     * @throws SQLException if a query fails
+     */
     List<Equipo> listar(Connection con, int idTorneo) throws SQLException {
         Map<Integer, Equipo> porId = new HashMap<>();
         List<Equipo> equipos = Sql.listar(con, """

@@ -3,24 +3,24 @@ package alphasport.model;
 import java.io.Serializable;
 
 /**
- * Gol anotado durante un partido: quien lo marco, en que minuto y quien dio la
- * asistencia (opcional). Un autogol lo marca un jugador del rival y suma para
- * {@code idEquipo}. Guarda copia del nombre y del dorsal por si el jugador se
- * edita o se borra despues (igual que {@link Tarjeta} y {@link Cambio}).
- *
- * Los partidos guardados antes de existir esta clase simplemente no tienen goles
- * por jugador: el archivo .dat sigue siendo compatible.
+ * Goal scored in a {@link Partido}: scorer, minute and optional assistant. An own goal is scored by a rival player
+ * and counts for {@code idEquipo}. Like {@link Tarjeta} and {@link Cambio}, it keeps copies of names and numbers in
+ * case the players are edited or deleted. Matches saved before this class existed simply have no per-player goals,
+ * so older {@code .dat} files stay compatible.
  */
 public class Gol implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /** Valor de {@link #getIdAsistente()} cuando el gol no tuvo asistencia. */
+    /** Value of {@link #getIdAsistente()} when the goal had no assist. */
     public static final int SIN_ASISTENCIA = 0;
 
-    private int idEquipo;          // equipo al que se le suma el gol
-    private int minuto;            // 0 = sin minuto
-    private boolean enContra;      // autogol: el autor es del equipo rival
+    // Team credited with the goal.
+    private int idEquipo;
+    // 0 = no minute.
+    private int minuto;
+    // Own goal: the scorer belongs to the rival team.
+    private boolean enContra;
     private int idAutor;
     private String nombreAutor;
     private int dorsalAutor;
@@ -31,6 +31,15 @@ public class Gol implements Serializable {
     public Gol() {
     }
 
+    /**
+     * Creates a goal; an own goal never keeps an assistant.
+     *
+     * @param idEquipo  team credited with the goal
+     * @param minuto    minute, or {@code 0} if unknown
+     * @param autor     scorer
+     * @param enContra  whether it is an own goal
+     * @param asistente assistant, or {@code null}
+     */
     public Gol(int idEquipo, int minuto, Jugador autor, boolean enContra, Jugador asistente) {
         this.idEquipo = idEquipo;
         this.minuto = minuto;
@@ -45,6 +54,11 @@ public class Gol implements Serializable {
         }
     }
 
+    /**
+     * Returns an independent copy of this goal.
+     *
+     * @return the copy
+     */
     public Gol copia() {
         Gol g = new Gol();
         g.idEquipo = idEquipo;
@@ -83,6 +97,11 @@ public class Gol implements Serializable {
         return dorsalAutor;
     }
 
+    /**
+     * Tells whether the goal had an assist.
+     *
+     * @return {@code true} if it had one
+     */
     public boolean tieneAsistencia() {
         return idAsistente != SIN_ASISTENCIA;
     }

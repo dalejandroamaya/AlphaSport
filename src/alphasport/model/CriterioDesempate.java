@@ -1,8 +1,8 @@
 package alphasport.model;
 
 /**
- * Criterios para ordenar a los equipos que quedan empatados en puntos.
- * El orden en que se aplican se configura en cada campeonato.
+ * Criteria that order teams tied on points. The order in which they apply is set per championship in
+ * {@link ConfiguracionTorneo}.
  */
 public enum CriterioDesempate {
     DIFERENCIA_GOLES("Diferencia de goles"),

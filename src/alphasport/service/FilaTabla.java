@@ -3,7 +3,8 @@ package alphasport.service;
 import alphasport.model.Equipo;
 
 /**
- * Una fila de la tabla de posiciones. Se calcula a partir de los partidos.
+ * Row of the standings for one team, computed from the matches by {@link TablaPosiciones}: played, won, drawn and
+ * lost matches, goals, points and cards.
  */
 public class FilaTabla {
 
@@ -19,6 +20,11 @@ public class FilaTabla {
     int amarillas;
     int rojas;
 
+    /**
+     * Creates an empty row for the team.
+     *
+     * @param equipo team of the row
+     */
     public FilaTabla(Equipo equipo) {
         this.equipo = equipo;
     }
@@ -80,7 +86,9 @@ public class FilaTabla {
     }
 
     /**
-     * Puntos de juego limpio: menos es mejor.
+     * Computes the fair-play points: one per yellow card and three per red card; fewer is better.
+     *
+     * @return the fair-play points
      */
     public int getPuntosFairPlay() {
         return amarillas + 3 * rojas;

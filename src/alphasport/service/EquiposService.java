@@ -10,17 +10,30 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Equipos y plantillas del campeonato en curso: crearlos, editarlos, quitarlos, sus fotos y escudos, la division
- * de cada uno y los datos de prueba.
+ * Teams and squads of the active championship in {@link ContextoCampeonato}: creating, editing and removing them,
+ * their photos and crests, each team's division and the test data from {@link DatosPrueba}. Squads are validated
+ * with {@link ReglasPlantilla}.
  */
 public class EquiposService {
 
     private final ContextoCampeonato ctx;
 
+    /**
+     * Creates the service on the shared championship context.
+     *
+     * @param ctx context of the active championship
+     */
     public EquiposService(ContextoCampeonato ctx) {
         this.ctx = ctx;
     }
 
+    /**
+     * Adds a team without squad to the division with the fewest teams.
+     *
+     * @param nombre team name
+     * @throws ReglaNegocioException if there is no championship, it already started, the name is blank or exists
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public void agregarEquipo(String nombre) throws PersistenciaException {
         ctx.exigirCampeonato();
         ctx.exigirNoIniciado();
@@ -36,7 +49,14 @@ public class EquiposService {
         ctx.guardar();
     }
 
-    /** Pasa un equipo a otra division (Liga A = 0). */
+    /**
+     * Moves a team to another division before the league starts.
+     *
+     * @param idEquipo team identifier
+     * @param division division index, Liga A being {@code 0}
+     * @throws ReglaNegocioException if it is not a league that has not started, the team or the division does not exist
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public void cambiarDivision(int idEquipo, int division) throws PersistenciaException {
         ctx.exigirLigaSinIniciar();
         Equipo equipo = ctx.buscarEquipo(idEquipo);
@@ -47,15 +67,35 @@ public class EquiposService {
         ctx.guardar();
     }
 
+    /**
+     * Creates or edits a team keeping its current crest.
+     *
+     * @param idEquipo  team identifier, or {@code null} for a new team
+     * @param nombre    team name
+     * @param estadio   stadium name
+     * @param dt        coach, or {@code null}
+     * @param jugadores full squad
+     * @throws ReglaNegocioException if any team or squad rule fails
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public void guardarEquipo(Integer idEquipo, String nombre, String estadio, DirectorTecnico dt, List<Jugador> jugadores)
             throws PersistenciaException {
         guardarEquipo(idEquipo, nombre, estadio, dt, jugadores, null);
     }
 
     /**
-     * Crea o edita un equipo. La foto de cada jugador y el {@code escudo} pueden ser una foto nueva
-     * (data URL, se normaliza y se guarda), el nombre de la que ya tenia o "" (sin foto).
-     * {@code escudo} null deja el escudo como estaba.
+     * Creates or edits a team. Each player photo and the crest may be a new photo as a data URL (normalized and
+     * stored), the name of the current one, or {@code ""} for none.
+     *
+     * @param idEquipo  team identifier, or {@code null} for a new team
+     * @param nombre    team name
+     * @param estadio   stadium name
+     * @param dt        coach, or {@code null}
+     * @param jugadores full squad
+     * @param escudo    crest, or {@code null} to keep the current one
+     * @throws ReglaNegocioException if there is no championship, the name is blank or taken, a shirt number or
+     *                               document is invalid or repeated, or a new team is added after the start
+     * @throws PersistenciaException if the storage rejects the change
      */
     public void guardarEquipo(Integer idEquipo, String nombre, String estadio, DirectorTecnico dt, List<Jugador> jugadores,
             String escudo) throws PersistenciaException {
@@ -70,12 +110,12 @@ public class EquiposService {
             throw new ReglaNegocioException("El equipo " + limpio + " ya existe.");
         }
         validarDorsales(jugadores);
-        ReglasPlantilla.validarFormatoDocumentos(dt, jugadores); // solo números, de 5 a 12 dígitos
+        ReglasPlantilla.validarFormatoDocumentos(dt, jugadores);
         jugadores.forEach(j -> j.setDocumento(ReglasPlantilla.soloDigitos(j.getDocumento())));
         if (dt != null) {
             dt.setDocumento(ReglasPlantilla.soloDigitos(dt.getDocumento()));
         }
-        ReglasPlantilla.validarDocumentos(ctx.campeonato(), existente, jugadores); // un documento, un jugador
+        ReglasPlantilla.validarDocumentos(ctx.campeonato(), existente, jugadores);
         Equipo equipo = existente;
         if (equipo == null) {
             ctx.exigirNoIniciado();
@@ -88,7 +128,7 @@ public class EquiposService {
             if (j.getId() == 0) {
                 j.setId(ctx.campeonato().nuevoIdJugador());
             } else if (existente != null && ctx.campeonato().buscarJugador(existente.getId(), j.getId()) != null) {
-                // La pantalla reconstruye el jugador: sigue siendo la misma persona.
+                // The screen rebuilds the player object; it is still the same person.
                 j.setCodigoPersona(ctx.campeonato().buscarJugador(existente.getId(), j.getId()).getCodigoPersona());
             }
             j.setFoto(ctx.fotos().resolver(j.getFoto(), false));
@@ -100,7 +140,16 @@ public class EquiposService {
         ctx.guardar();
     }
 
-    /** Cambia (data URL) o quita ("" o null) la foto tipo cedula de un jugador. */
+    /**
+     * Changes or removes the ID-style photo of a player.
+     *
+     * @param idEquipo  team identifier
+     * @param idJugador player identifier
+     * @param dataUrl   new photo as a data URL, or blank to remove it
+     * @return the message for the user
+     * @throws ReglaNegocioException if there is no championship, the player is not in the squad or the photo is invalid
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public String cambiarFotoJugador(int idEquipo, int idJugador, String dataUrl) throws PersistenciaException {
         ctx.exigirCampeonato();
         Jugador j = ctx.campeonato().buscarJugador(idEquipo, idJugador);
@@ -113,7 +162,15 @@ public class EquiposService {
         return quitar ? "Foto de " + j.getNombre() + " eliminada." : "Foto de " + j.getNombre() + " actualizada.";
     }
 
-    /** Cambia (data URL) o quita ("" o null) el escudo de un equipo. */
+    /**
+     * Changes or removes the crest of a team.
+     *
+     * @param idEquipo team identifier
+     * @param dataUrl  new crest as a data URL, or blank to remove it
+     * @return the message for the user
+     * @throws ReglaNegocioException if there is no championship, the team does not exist or the image is invalid
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public String cambiarEscudo(int idEquipo, String dataUrl) throws PersistenciaException {
         ctx.exigirCampeonato();
         Equipo e = ctx.buscarEquipo(idEquipo);
@@ -124,9 +181,16 @@ public class EquiposService {
     }
 
     /**
-     * Carga equipos de prueba con plantilla completa generados con una semilla
-     * (la misma semilla produce siempre los mismos datos). Si se pide, tambien
-     * llena la plantilla de los equipos que todavia no tienen jugadores.
+     * Loads test teams with a full squad generated from a seed; the same seed always gives the same data. It can
+     * also fill the squads of existing teams that have no players.
+     *
+     * @param semilla             seed
+     * @param cantidad            number of new teams, up to {@link DatosPrueba#MAXIMO_EQUIPOS}
+     * @param completarExistentes whether to fill empty squads
+     * @return the message for the user
+     * @throws ReglaNegocioException if there is no championship, new teams are requested after the start, or
+     *                               there is nothing to create
+     * @throws PersistenciaException if the storage rejects the change
      */
     public String cargarDatosPrueba(int semilla, int cantidad, boolean completarExistentes) throws PersistenciaException {
         ctx.exigirCampeonato();
@@ -147,12 +211,13 @@ public class EquiposService {
                     : "Indique cuántos equipos de prueba crear.");
         }
         DatosPrueba.Resultado r = DatosPrueba.generar(semilla, pedidos, usados, sinPlantilla.size());
-        // La misma semilla da los mismos documentos: los que ya estan en el campeonato se cambian por otros libres.
+        // The same seed repeats documents, so those already in the championship are replaced by free ones.
         Set<String> documentos = ReglasPlantilla.documentosEnUso(ctx.campeonato());
         r.equipos().forEach(e -> documentosLibres(e.jugadores(), documentos));
         r.plantillas().forEach(p -> documentosLibres(p, documentos));
         for (DatosPrueba.EquipoPrueba e : r.equipos()) {
-            int division = ctx.campeonato().divisionConMenosEquipos(); // reparte los equipos entre las divisiones
+            // Spreads the teams across the divisions.
+            int division = ctx.campeonato().divisionConMenosEquipos();
             Equipo equipo = ctx.campeonato().agregarEquipo(e.nombre());
             equipo.setDivision(division);
             equipo.setEstadio(e.estadio());
@@ -178,7 +243,7 @@ public class EquiposService {
         return texto + ". Semilla " + semilla + ".";
     }
 
-    /** Cambia los documentos ya usados por el siguiente numero libre (y los anota como usados). */
+    /** Replaces documents already in use with the next free number and records them as used. */
     private static void documentosLibres(List<Jugador> jugadores, Set<String> usados) {
         for (Jugador j : jugadores) {
             String documento = j.getDocumento();
@@ -195,6 +260,14 @@ public class EquiposService {
         }
     }
 
+    /**
+     * Withdraws a team; the engine decides how its matches are resolved.
+     *
+     * @param idEquipo team identifier
+     * @return the message for the user
+     * @throws ReglaNegocioException if there is no championship or the team does not exist
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public String quitarEquipo(int idEquipo) throws PersistenciaException {
         ctx.exigirCampeonato();
         String mensaje = ctx.motor().retirarEquipo(ctx.buscarEquipo(idEquipo));

@@ -56,6 +56,8 @@ JavaFX 21 ya viene en la carpeta `lib/` (Windows) y VS Code lo usa automáticame
 
 La versión web sola se abre con doble clic en `web/index.html`, o con **Live Server**. Su prueba automática está en `web/pruebas/simulacion.html` (debe decir `TODO BIEN`).
 
+Documentación Javadoc (HTML en `docs/api/`, no se sube al repositorio): `javadoc -d docs/api -encoding UTF-8 -cp "lib/*" -sourcepath src -subpackages alphasport`
+
 ## Carpetas
 
 ```

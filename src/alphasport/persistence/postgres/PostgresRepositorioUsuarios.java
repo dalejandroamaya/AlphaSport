@@ -11,14 +11,19 @@ import java.sql.SQLException;
 import java.util.Optional;
 
 /**
- * Cuentas en la tabla usuarios, con JDBC y SQL basico: SELECT para leer o saber si algo existe, e INSERT para
- * crear. Cada dato viaja como parametro (?) de un PreparedStatement, nunca pegado al texto del SQL. El
- * usuario y el correo se guardan en minusculas, asi la llave UNIQUE no distingue mayusculas.
+ * PostgreSQL implementation of {@link RepositorioUsuarios} over the {@code usuarios} table, using plain
+ * {@code SELECT}, {@code INSERT} and {@code UPDATE} statements with {@link PreparedStatement} parameters.
+ * Usernames and emails are stored in lower case so the UNIQUE keys ignore letter case.
  */
 public class PostgresRepositorioUsuarios implements RepositorioUsuarios {
 
     private final ConexionDB conexion;
 
+    /**
+     * Creates the repository on the given connection.
+     *
+     * @param conexion database connection
+     */
     public PostgresRepositorioUsuarios(ConexionDB conexion) {
         this.conexion = conexion;
     }
@@ -47,8 +52,9 @@ public class PostgresRepositorioUsuarios implements RepositorioUsuarios {
     }
 
     /**
-     * En una sola transaccion: SELECT para saber si el usuario o el correo ya estan, y si no, INSERT. Si otro
-     * programa registra el mismo usuario en ese instante, la llave UNIQUE rechaza el INSERT y se deshace todo.
+     * {@inheritDoc}
+     * Checks and inserts in a single transaction; if another program registers the same user at the same
+     * moment, the UNIQUE key rejects the insert and everything is rolled back.
      */
     @Override
     public Alta crear(CuentaUsuario cuenta) throws PersistenciaException {
@@ -72,8 +78,6 @@ public class PostgresRepositorioUsuarios implements RepositorioUsuarios {
         });
     }
 
-    /* ---------------------------------------------------------------- Mi perfil (SQL basico: SELECT y UPDATE) */
-
     @Override
     public Alta actualizarDatos(String usuario, String nombre, String correo) throws PersistenciaException {
         String u = RepositorioUsuarios.normalizar(usuario), nuevo = RepositorioUsuarios.normalizar(correo);
@@ -92,7 +96,7 @@ public class PostgresRepositorioUsuarios implements RepositorioUsuarios {
             if (otroCorreo && existe(con, "SELECT COUNT(*) FROM usuarios WHERE email = ?", nuevo)) {
                 return Alta.CORREO_EN_USO;
             }
-            // Otro correo: queda sin verificar y sin codigo pendiente.
+            // A new email becomes unverified and any pending code is discarded.
             String sql = otroCorreo
                     ? "UPDATE usuarios SET nombre = ?, email = ?, correo_verificado = FALSE, codigo_verificacion = NULL, codigo_vence = NULL, codigo_intentos = 0 WHERE username = ?"
                     : "UPDATE usuarios SET nombre = ?, email = ? WHERE username = ?";
@@ -149,7 +153,7 @@ public class PostgresRepositorioUsuarios implements RepositorioUsuarios {
                 + " WHERE username = ?", usuario);
     }
 
-    /** UPDATE cuyos parametros son los valores dados, en orden (el ultimo, el usuario). */
+    /** Runs an UPDATE with the given values in order; the last one is the username and is normalized. */
     private void actualizar(String sql, String... valores) throws PersistenciaException {
         conexion.ejecutar(con -> {
             try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -172,7 +176,7 @@ public class PostgresRepositorioUsuarios implements RepositorioUsuarios {
         }
     }
 
-    /** De la fila al objeto. Un rol desconocido no deja entrar (no se adivina un rol). */
+    /** Maps a row to an account; an unknown role is rejected instead of guessing one. */
     private static CuentaUsuario cuenta(ResultSet rs) throws SQLException {
         Rol rol = Rol.desdeGuardado(rs.getString("rol"));
         if (rol == null) {

@@ -4,9 +4,9 @@ import java.io.Serializable;
 import java.util.ArrayList;
 
 /**
- * Un equipo ya no guarda puntos ni goles: esas estadisticas se calculan
- * a partir de los partidos (ver alphasport.service.TablaPosiciones). Asi, al editar o
- * borrar un partido la tabla siempre queda correcta.
+ * Team of a {@link Campeonato} with its {@link Jugador} squad and {@link DirectorTecnico}. It stores no points or
+ * goals: those are computed from the matches by {@code alphasport.service.TablaPosiciones}, so the table stays
+ * right when a match is edited or deleted.
  */
 public class Equipo implements Serializable {
 
@@ -18,14 +18,19 @@ public class Equipo implements Serializable {
     private boolean retirado;
     private DirectorTecnico directorTecnico;
     private ArrayList<Jugador> jugadores = new ArrayList<>();
-    // Division de una liga con divisiones: 0 = Liga A, 1 = Liga B... (0 en archivos anteriores)
+    // Division in a league with divisions: 0 = Liga A, 1 = Liga B... (0 in older files).
     private int division;
-    private String escudo; // imagen del escudo (datos/imagenes); null o "" = escudo con las iniciales
+    // Crest image name; null or "" draws a crest with the initials.
+    private String escudo;
 
     public Equipo() {
     }
 
-    /** Imagen del escudo ("" si no tiene: se dibuja el escudo con las iniciales). */
+    /**
+     * Returns the crest image name.
+     *
+     * @return the name, or {@code ""} when the crest is drawn with the initials
+     */
     public String getEscudo() {
         return escudo == null ? "" : escudo;
     }
@@ -42,12 +47,24 @@ public class Equipo implements Serializable {
         this.division = Math.max(0, division);
     }
 
+    /**
+     * Creates a team without stadium.
+     *
+     * @param id           team id
+     * @param nombreEquipo team name
+     */
     public Equipo(int id, String nombreEquipo) {
         this.id = id;
         this.nombreEquipo = nombreEquipo;
         this.estadio = "";
     }
 
+    /**
+     * Adds a player unless the shirt number is already taken.
+     *
+     * @param jugador player to add
+     * @return {@code true} if added, {@code false} if the number is in use
+     */
     public boolean agregarJugador(Jugador jugador) {
         if (buscarJugadorPorDorsal(jugador.getDorsal()) != null) {
             return false;
@@ -56,6 +73,12 @@ public class Equipo implements Serializable {
         return true;
     }
 
+    /**
+     * Removes the player with the given shirt number.
+     *
+     * @param dorsal shirt number
+     * @return {@code true} if a player was removed
+     */
     public boolean eliminarJugador(int dorsal) {
         Jugador j = buscarJugadorPorDorsal(dorsal);
         if (j == null) {
@@ -65,6 +88,12 @@ public class Equipo implements Serializable {
         return true;
     }
 
+    /**
+     * Finds a player by shirt number.
+     *
+     * @param dorsal shirt number
+     * @return the player, or {@code null} if none has it
+     */
     public Jugador buscarJugadorPorDorsal(int dorsal) {
         for (Jugador j : jugadores) {
             if (j.getDorsal() == dorsal) {
@@ -74,6 +103,11 @@ public class Equipo implements Serializable {
         return null;
     }
 
+    /**
+     * Returns the head coach's name.
+     *
+     * @return the name, or {@code Sin asignar} when there is none
+     */
     public String getNombreDirectorTecnico() {
         if (directorTecnico == null || directorTecnico.getNombre() == null) {
             return "Sin asignar";

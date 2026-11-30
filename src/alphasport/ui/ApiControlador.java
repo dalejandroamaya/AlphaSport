@@ -20,31 +20,30 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * Punto de entrada de las dos interfaces: busca la ruta pedida, exige su {@link Permiso}, sincroniza con la base
- * de datos y deja el trabajo al modulo de esa ruta.
+ * Entry point of both interfaces: finds the requested route, enforces its {@link Permiso}, synchronizes with the
+ * database and hands the work to the route's module.
  * <p>
- * Hay rutas generales ({@link RutasSesion}, {@link RutasCampeonatos}, {@link RutasNoticias}) y rutas de UN
- * campeonato ({@link RutasCampeonato}, {@link RutasEquipos}, {@link RutasPartidos}, {@link RutasVotacion}), que
- * trabajan sobre el campeonato elegido. El campeonato de cada peticion se decide asi:
+ * There are general routes ({@link RutasSesion}, {@link RutasPerfil}, {@link RutasCampeonatos},
+ * {@link RutasNoticias}) and routes of one championship ({@link RutasCampeonato}, {@link RutasEquipos},
+ * {@link RutasPartidos}, {@link RutasVotacion}) that work on the chosen championship, decided as follows:
  * <ol>
- * <li>el que pide la peticion (la web lo manda en la cabecera {@value ServidorWeb#CABECERA_CAMPEONATO});</li>
- * <li>si no, el ultimo que eligio esta sesion ({@code campeonato/elegir}, o el que acaba de crear);</li>
- * <li>si no, el unico que el usuario puede ver, si ve uno solo.</li>
+ * <li>the one the request asks for (the web sends it in the {@value ServidorWeb#CABECERA_CAMPEONATO} header);</li>
+ * <li>otherwise, the last one chosen by this session ({@code campeonato/elegir}, or the one just created);</li>
+ * <li>otherwise, the only one the user can see, if there is exactly one.</li>
  * </ol>
- * Si no queda ninguno, «estado» responde {@code hay: false} (con {@code elegir: true} si hay campeonatos para
- * elegir) y las demas rutas de un campeonato responden el codigo CAMPEONATO. Nunca se usa «el primero» entre varios.
- * Quien puede ver o cambiar cada campeonato lo decide {@link GestorCampeonatos} (en el servicio).
+ * If none is left, {@code estado} answers {@code hay: false} ({@code elegir: true} when there are championships
+ * to choose) and the other championship routes answer code {@code CAMPEONATO}; the first of several is never
+ * picked. Who may see or change each championship is decided by {@link GestorCampeonatos}.
  * <p>
- * Cada instancia es un cliente con su propia sesion (su token): el escritorio usa una, y el servidor web una
- * por peticion con {@link #cliente(String, String)}. Los servicios y las rutas se comparten.
+ * Each instance is a client with its own session token: the desktop uses one, and the web server one per request
+ * through {@link #cliente(String, String)}. Services and routes are shared.
  */
 public class ApiControlador {
 
-    /** Lo de un campeonato: su servicio, su presentador y sus rutas. */
     private record Espacio(CampeonatoService servicio, Presentador presentador, Rutas<Rutas.Consulta> consultas, Rutas<Rutas.Accion> acciones) {
     }
 
-    /** Lo que comparten todos los clientes. */
+    /** State shared by every client: services, general routes and one route space per championship. */
     private static final class Compartido {
         final GestorCampeonatos gestor;
         final SesionService sesion;
@@ -52,7 +51,7 @@ public class ApiControlador {
         final Supplier<FotosService> fotos;
         final Rutas<Rutas.Consulta> consultas = new Rutas<>();
         final Rutas<Rutas.Accion> acciones = new Rutas<>();
-        /** Rutas de un campeonato vacio: dicen que rutas hay, su permiso, el catalogo y el estado sin campeonato. */
+        // Routes of an empty championship: which routes exist, their permission, the catalog and the empty state.
         final Espacio plantilla;
         private final Map<CampeonatoService, Espacio> espacios = new IdentityHashMap<>();
 
@@ -67,7 +66,7 @@ public class ApiControlador {
             }
         }
 
-        /** El espacio de un campeonato (lo crea la primera vez); suelta los de campeonatos que ya no estan. */
+        /** Returns a championship's route space, creating it once and dropping those left without a championship. */
         synchronized Espacio espacio(CampeonatoService servicio) {
             espacios.keySet().removeIf(s -> s != servicio && !s.hayCampeonato());
             return espacios.computeIfAbsent(servicio, Compartido::crearEspacio);
@@ -85,7 +84,7 @@ public class ApiControlador {
         }
     }
 
-    /** Historial vacio para la plantilla (nunca se guarda nada en ella). */
+    // Empty history for the template space; nothing is ever stored in it.
     private static final RepositorioHistorial HISTORIAL_VACIO = new RepositorioHistorial() {
         @Override
         public void archivar(Campeonato campeonato) throws PersistenciaException {
@@ -104,26 +103,51 @@ public class ApiControlador {
     };
 
     private final Compartido c;
-    /** Token de la sesion de este cliente (null = sin sesion). */
+    // Session token of this client; null without session.
     private String token;
-    /** Codigo del campeonato que pide este cliente (null = el elegido en la sesion). */
+    // Championship code requested by this client; null means the one chosen in the session.
     private String pedido;
 
+    /**
+     * Creates a single-championship controller with its own session service.
+     *
+     * @param servicio      the only championship
+     * @param autenticacion account sign-in and sign-up
+     * @param noticias      news service
+     */
     public ApiControlador(CampeonatoService servicio, AutenticacionService autenticacion, NoticiasService noticias) {
         this(servicio, new SesionService(autenticacion), noticias);
     }
 
-    /** Sin servicio de noticias propio: noticias solo en memoria (pruebas). */
+    /**
+     * Creates a single-championship controller with news kept in memory, for the tests.
+     *
+     * @param servicio      the only championship
+     * @param autenticacion account sign-in and sign-up
+     */
     public ApiControlador(CampeonatoService servicio, AutenticacionService autenticacion) {
         this(servicio, autenticacion, new NoticiasService(new alphasport.persistence.RepositorioNoticiasEnMemoria()));
     }
 
-    /** Un solo campeonato, como antes de que hubiera varios (pruebas y version con archivos). */
+    /**
+     * Creates a single-championship controller without owners, for the tests and the file storage.
+     *
+     * @param servicio the only championship
+     * @param sesion   session service
+     * @param noticias news service
+     */
     public ApiControlador(CampeonatoService servicio, SesionService sesion, NoticiasService noticias) {
         this(new Compartido(GestorCampeonatos.unico(servicio), sesion, noticias, servicio::getFotos));
     }
 
-    /** Varios campeonatos en curso, cada uno con su dueno (la aplicacion con PostgreSQL). */
+    /**
+     * Creates the controller for several active championships, each with its owner, as used with PostgreSQL.
+     *
+     * @param gestor   championship manager
+     * @param sesion   session service
+     * @param noticias news service
+     * @param fotos    photo service
+     */
     public ApiControlador(GestorCampeonatos gestor, SesionService sesion, NoticiasService noticias, FotosService fotos) {
         this(new Compartido(gestor, sesion, noticias, () -> fotos));
     }
@@ -132,12 +156,23 @@ public class ApiControlador {
         this.c = compartido;
     }
 
-    /** Otro cliente (por ejemplo, un navegador) con su propia sesion; comparte los servicios. */
+    /**
+     * Creates another client, such as a browser, with its own session and the shared services.
+     *
+     * @param token session token, or {@code null}
+     * @return the new client
+     */
     public ApiControlador cliente(String token) {
         return cliente(token, null);
     }
 
-    /** Otro cliente con su sesion y el campeonato que pide (null = el elegido en su sesion). */
+    /**
+     * Creates another client with its session and the championship it asks for.
+     *
+     * @param token      session token, or {@code null}
+     * @param campeonato requested championship code, or {@code null} for the one chosen in the session
+     * @return the new client
+     */
     public ApiControlador cliente(String token, String campeonato) {
         ApiControlador otro = new ApiControlador(c);
         otro.token = token;
@@ -145,19 +180,32 @@ public class ApiControlador {
         return otro;
     }
 
-    /** Token de la sesion de este cliente; cambia al entrar y vuelve a null al salir. */
+    /**
+     * Returns the session token of this client; it changes on sign-in and goes back to {@code null} on sign-out.
+     *
+     * @return the token, or {@code null}
+     */
     public String getToken() {
         return token;
     }
 
-    /** Todas las noticias, sin separar por campeonato (pruebas). */
+    /**
+     * Returns the news service of every championship, for the tests.
+     *
+     * @return the news service
+     */
     public NoticiasService getNoticias() {
         return c.noticias;
     }
 
-    /* ---------------------------------------------------------------- rutas */
-
-    /** Consulta (solo lectura). Las que exigen un permiso leen antes los cambios de otro programa. */
+    /**
+     * Runs a read-only query; routes that require a permission first load changes made by other programs.
+     *
+     * @param ruta route path
+     * @return the JSON response
+     * @throws ReglaNegocioException with code {@code LOGIN} or {@code PERMISO} if access is denied,
+     *                               {@code CAMPEONATO} without championship, or if the route is unknown
+     */
     public Map<String, Object> consultar(String ruta) {
         var general = c.consultas.buscar(ruta);
         if (general.isPresent()) {
@@ -169,7 +217,8 @@ public class ApiControlador {
         }
         Rutas.Encontrada<Rutas.Consulta> e = buscar(c.plantilla.consultas(), ruta, Permiso.VER);
         if (e.ruta().permiso() == null) {
-            return e.ruta().manejador().atender(new Peticion(this, e.resto(), Map.of())); // el catalogo: no es de un campeonato
+            // The catalog does not belong to any championship.
+            return e.ruta().manejador().atender(new Peticion(this, e.resto(), Map.of()));
         }
         exigir(e.ruta().permiso());
         Espacio espacio = ruta.equals("estado") ? null : espacio(e.ruta().permiso(), true);
@@ -177,7 +226,16 @@ public class ApiControlador {
         return propia.ruta().manejador().atender(new Peticion(this, propia.resto(), Map.of()));
     }
 
-    /** Accion: exige el permiso de la ruta (y, si cambia un campeonato, ser su dueno) y trabaja sobre los datos al dia. */
+    /**
+     * Runs an action: enforces the route permission (and ownership when it changes a championship) and works on
+     * up-to-date data.
+     *
+     * @param ruta   route path
+     * @param cuerpo JSON body
+     * @return the JSON response
+     * @throws ReglaNegocioException if access is denied, there is no championship, the route is unknown or a rule fails
+     * @throws Exception             if the storage rejects the action
+     */
     public Map<String, Object> ejecutar(String ruta, Map<String, Object> cuerpo) throws Exception {
         var general = c.acciones.buscar(ruta);
         if (general.isPresent()) {
@@ -188,7 +246,8 @@ public class ApiControlador {
             return e.ruta().manejador().atender(new Peticion(this, e.resto(), cuerpo));
         }
         Rutas.Encontrada<Rutas.Accion> e = buscar(c.plantilla.acciones(), ruta, Permiso.GESTIONAR_CAMPEONATO);
-        exigir(e.ruta().permiso()); // toda accion que modifica datos pasa por aqui
+        // Every action that changes data goes through this check.
+        exigir(e.ruta().permiso());
         Espacio espacio = espacio(e.ruta().permiso(), true);
         Rutas.Encontrada<Rutas.Accion> propia = espacio.acciones().buscar(ruta).orElseThrow();
         try {
@@ -199,8 +258,8 @@ public class ApiControlador {
     }
 
     /**
-     * La ruta pedida. Una ruta que no existe exige igual el permiso mas alto antes de decir que no existe: asi no
-     * se puede averiguar sin permiso que rutas hay.
+     * Finds the requested route. An unknown route still requires the highest permission before saying so, so the
+     * existing routes cannot be discovered without permission.
      */
     private <A> Rutas.Encontrada<A> buscar(Rutas<A> rutas, String ruta, Permiso siNoExiste) {
         return rutas.buscar(ruta).orElseGet(() -> {
@@ -209,24 +268,33 @@ public class ApiControlador {
         });
     }
 
-    /** Rutas registradas con el permiso que exige cada una (null = publica). */
+    /**
+     * Lists every action route with the permission it requires.
+     *
+     * @return route to permission, {@code null} for public routes
+     */
     public Map<String, Permiso> permisosDeAcciones() {
         Map<String, Permiso> todas = new LinkedHashMap<>(c.acciones.permisos());
         todas.putAll(c.plantilla.acciones().permisos());
         return todas;
     }
 
+    /**
+     * Lists every query route with the permission it requires.
+     *
+     * @return route to permission, {@code null} for public routes
+     */
     public Map<String, Permiso> permisosDeConsultas() {
         Map<String, Permiso> todas = new LinkedHashMap<>(c.consultas.permisos());
         todas.putAll(c.plantilla.consultas().permisos());
         return todas;
     }
 
-    /* ---------------------------------------------------------------- campeonato elegido */
-
     /**
-     * Codigo del campeonato de esta peticion (ver la descripcion de la clase); null si no hay ninguno. No revisa
-     * permisos: eso lo hace el gestor al abrirlo.
+     * Returns the championship code of this request, chosen as the class description explains. It checks no
+     * permission; the manager does that when opening it.
+     *
+     * @return the code, or {@code null} if there is none
      */
     public String codigoElegido() {
         if (pedido != null) {
@@ -243,13 +311,21 @@ public class ApiControlador {
         return c.gestor.porDefecto(u).filter(CampeonatoService::hayCampeonato).map(s -> s.getCampeonato().getCodigo()).orElse(null);
     }
 
-    /** Este cliente (y su sesion) pasa a trabajar con ese campeonato. */
+    /**
+     * Makes this client and its session work with the given championship.
+     *
+     * @param codigo championship code
+     */
     void elegir(String codigo) {
         pedido = codigo;
         c.sesion.elegir(token, codigo);
     }
 
-    /** Olvida ese campeonato si era el elegido (se termino, se elimino o ya no esta). */
+    /**
+     * Forgets the given championship if it was the chosen one, because it finished, was deleted or is gone.
+     *
+     * @param codigo championship code, or {@code null}
+     */
     void olvidarElegido(String codigo) {
         if (codigo != null && codigo.equals(pedido)) {
             pedido = null;
@@ -260,14 +336,16 @@ public class ApiControlador {
     }
 
     /**
-     * El espacio del campeonato de esta peticion, abierto con el permiso de la ruta: para cambiarlo hay que ser
-     * su dueno; para leerlo basta con poder verlo. Con {@code obligatorio}, sin campeonato responde CAMPEONATO.
+     * Opens the route space of this request's championship with the route permission: changing it requires
+     * ownership, reading it only visibility. When {@code obligatorio} is set, no championship throws code
+     * {@code CAMPEONATO}.
      */
     private Espacio espacio(Permiso permiso, boolean obligatorio) {
         Usuario u = getUsuarioActual();
         if (c.gestor.esUnico()) {
             CampeonatoService unico = c.gestor.porDefecto(u).orElseThrow();
-            unico.sincronizar(); // otro programa pudo cambiar la base de datos
+            // Another program may have changed the database.
+            unico.sincronizar();
             return c.espacio(unico);
         }
         String codigo = codigoElegido();
@@ -282,13 +360,14 @@ public class ApiControlador {
             return c.espacio(cambia ? c.gestor.paraGestionar(codigo, u) : c.gestor.paraLeer(codigo, u));
         } catch (ReglaNegocioException e) {
             if ("CAMPEONATO".equals(e.getCodigo())) {
-                olvidarElegido(codigo); // ya no esta en curso: la proxima vez se elige otro
+                // No longer active: another one is chosen next time.
+                olvidarElegido(codigo);
             }
             throw e;
         }
     }
 
-    /** Despues de una accion: se recuerda el campeonato (pudo cambiar de codigo) o se olvida si ya no esta. */
+    /** Remembers the championship after an action, since its code may change, or forgets it if it is gone. */
     private void recordar(CampeonatoService servicio) {
         c.gestor.olvidarVacios();
         if (c.gestor.esUnico()) {
@@ -297,7 +376,8 @@ public class ApiControlador {
         if (servicio.hayCampeonato()) {
             String codigo = servicio.getCampeonato().getCodigo();
             if (!codigo.equals(codigoElegido())) {
-                elegir(codigo); // otro formato o la siguiente temporada: el mismo campeonato con otro codigo
+                // Another format or the next season: the same championship with a new code.
+                elegir(codigo);
             }
         } else {
             olvidarElegido(codigoElegido());
@@ -305,8 +385,10 @@ public class ApiControlador {
     }
 
     /**
-     * Estado del campeonato elegido para la interfaz. Sin campeonato: {@code hay: false}, y {@code elegir: true}
-     * si el usuario tiene campeonatos para elegir.
+     * Returns the state of the chosen championship for the interface. Without championship it holds
+     * {@code hay: false}, and {@code elegir: true} when the user has championships to choose.
+     *
+     * @return the state as JSON
      */
     public Map<String, Object> estado() {
         Espacio espacio;
@@ -316,8 +398,8 @@ public class ApiControlador {
             if (!"CAMPEONATO".equals(e.getCodigo()) && !"PERMISO".equals(e.getCodigo())) {
                 throw e;
             }
-            // El elegido ya no esta, o no es de este usuario (por ejemplo, otra cuenta en la misma pestaña): se
-            // olvida y se busca otro. Solo para mostrar el estado: una accion sobre el sigue respondiendo el error.
+            // The chosen one is gone or belongs to someone else (another account in the same tab): it is forgotten
+            // and another is looked up. Only for the state; an action on it still answers the error.
             olvidarElegido(codigoElegido());
             espacio = espacio(Permiso.VER, false);
         }
@@ -328,9 +410,12 @@ public class ApiControlador {
         return estado;
     }
 
-    /* ---------------------------------------------------------------- noticias del campeonato */
-
-    /** Las noticias que se ven: las del campeonato elegido y las generales (sin campeonato, solo las generales). */
+    /**
+     * Returns the readable news: those of the chosen championship plus the general ones, or only the general ones
+     * without championship.
+     *
+     * @return the news service for reading
+     */
     NoticiasService noticiasParaLeer() {
         if (c.gestor.esUnico()) {
             return c.noticias;
@@ -342,21 +427,36 @@ public class ApiControlador {
             if (!"CAMPEONATO".equals(e.getCodigo()) && !"PERMISO".equals(e.getCodigo())) {
                 throw e;
             }
-            return c.noticias.de(""); // "" no es ningun campeonato: solo las generales
+            // An empty code matches no championship, so only the general news remain.
+            return c.noticias.de("");
         }
     }
 
-    /** Para proponer y comentar: el campeonato elegido, que el usuario pueda ver. */
+    /**
+     * Returns the news of the chosen championship for proposing and commenting; the user must be able to see it.
+     *
+     * @return the news service of the chosen championship
+     * @throws ReglaNegocioException if there is no visible championship
+     */
     NoticiasService noticiasParaParticipar() {
         return c.gestor.esUnico() ? c.noticias : c.noticias.de(espacio(Permiso.VER, true).servicio().getCampeonato().getCodigo());
     }
 
-    /** Para moderar: el campeonato elegido, y solo su Organizador. */
+    /**
+     * Returns the news of the chosen championship for moderation, only for its organizer.
+     *
+     * @return the news service of the chosen championship
+     * @throws ReglaNegocioException if there is no championship or the user is not its owner
+     */
     NoticiasService noticiasParaModerar() {
         return c.gestor.esUnico() ? c.noticias : c.noticias.de(espacio(Permiso.MODERAR_NOTICIAS, true).servicio().getCampeonato().getCodigo());
     }
 
-    /** true si el usuario modera las noticias del campeonato elegido (ve las pendientes). */
+    /**
+     * Tells whether the user moderates the news of the chosen championship and so sees pending proposals.
+     *
+     * @return {@code true} if the user moderates them
+     */
     boolean moderaNoticias() {
         if (!puede(Permiso.MODERAR_NOTICIAS)) {
             return false;
@@ -371,45 +471,75 @@ public class ApiControlador {
         }
     }
 
-    /* ---------------------------------------------------------------- sesion y permisos */
-
-    /** Usuario con sesion abierta; null si nadie ha iniciado sesion. */
+    /**
+     * Returns the signed-in user.
+     *
+     * @return the user, or {@code null} if nobody is signed in
+     */
     public Usuario getUsuarioActual() {
         return c.sesion.usuario(token);
     }
 
-    /** Lanza LOGIN si no hay sesion. */
+    /**
+     * Checks that there is an open session.
+     *
+     * @throws ReglaNegocioException with code {@code LOGIN} if there is no session
+     */
     public void exigirSesion() {
         c.sesion.exigirSesion(token);
     }
 
-    /** Lanza LOGIN si no hay sesion y PERMISO si el rol no tiene ese permiso. */
+    /**
+     * Checks that the session's role has the given permission.
+     *
+     * @param permiso required permission
+     * @throws ReglaNegocioException with code {@code LOGIN} without session, or {@code PERMISO} if the role lacks it
+     */
     public void exigir(Permiso permiso) {
         c.sesion.exigir(token, permiso);
     }
 
-    /** Lanza PERMISO si el usuario no puede modificar datos. */
+    /**
+     * Checks that the user may change data.
+     *
+     * @throws ReglaNegocioException with code {@code LOGIN} without session, or {@code PERMISO} otherwise
+     */
     public void exigirAdministrador() {
         exigir(Permiso.GESTIONAR_CAMPEONATO);
     }
 
+    /**
+     * Tells whether the session's role has the given permission.
+     *
+     * @param permiso permission to check
+     * @return {@code true} if it has it
+     */
     boolean puede(Permiso permiso) {
         return c.sesion.puede(token, permiso);
     }
 
-    /** La sesion nueva reemplaza a la que tuviera este cliente. */
+    /**
+     * Replaces this client's session with a new one, closing the previous session.
+     *
+     * @param nuevo new session token
+     */
     void entrar(String nuevo) {
         c.sesion.cerrar(token);
         token = nuevo;
     }
 
+    /** Closes this client's session and forgets the requested championship. */
     void salir() {
         c.sesion.cerrar(token);
         token = null;
         pedido = null;
     }
 
-    /** Datos de la sesion para la interfaz: {usuario, rol, puedeEditar, permisos}. */
+    /**
+     * Returns the session data for the interface: user, role, role name, edit flag and permissions.
+     *
+     * @return the session as JSON, or {@code null} without session
+     */
     public Map<String, Object> sesion() {
         Usuario u = c.sesion.usuario(token);
         return u == null ? null
@@ -418,20 +548,35 @@ public class ApiControlador {
                         "permisos", u.getRol().getPermisos().stream().map(Permiso::name).sorted().toList());
     }
 
+    /**
+     * Builds the standard answer of an action: the message, the current state and the session.
+     *
+     * @param mensaje message for the user
+     * @return the JSON response
+     */
     public Map<String, Object> respuesta(String mensaje) {
         return Presentador.mapa("ok", true, "mensaje", mensaje, "estado", estado(), "sesion", sesion());
     }
 
-    /* ---------------------------------------------------------------- archivos */
-
-    /** Archivo para descargar: su contenido, su tipo y el nombre sugerido. */
+    /**
+     * File to download, used by {@link ServidorWeb} and the desktop.
+     *
+     * @param datos  file contents
+     * @param tipo   media type
+     * @param nombre suggested file name
+     */
     public record Descarga(byte[] datos, String tipo, String nombre) {
     }
 
     /**
-     * Respaldo del campeonato elegido (.dat): solo el Organizador dueño (GestorCampeonatos.paraGestionar). Un
-     * Aficionado u otro Organizador recibe PERMISO aunque llame la ruta directamente. El archivo es el campeonato
-     * (equipos, partidos y votos anónimos por dispositivo): no lleva cuentas, correos ni contraseñas.
+     * Builds the backup ({@code .dat}) of the chosen championship, only for its owning organizer
+     * ({@link GestorCampeonatos#paraGestionar}); a fan or another organizer gets {@code PERMISO} even when calling
+     * the route directly. The file holds the championship (teams, matches and anonymous per-device votes) and no
+     * accounts, emails or passwords.
+     *
+     * @return the backup file
+     * @throws ReglaNegocioException with code {@code PERMISO} if the user is not the owner, or if there are no teams
+     * @throws Exception             if the backup cannot be written
      */
     public Descarga respaldo() throws Exception {
         if (getUsuarioActual() != null && !getUsuarioActual().puede(Permiso.GESTIONAR_CAMPEONATO)) {
@@ -445,7 +590,12 @@ public class ApiControlador {
         return new Descarga(servicio.historial().respaldo(), "application/octet-stream", nombreArchivo(servicio) + ".dat");
     }
 
-    /** Historial del campeonato elegido como texto (.txt). */
+    /**
+     * Exports the history of the chosen championship as text ({@code .txt}).
+     *
+     * @return the history file
+     * @throws ReglaNegocioException if access is denied or no match has been played
+     */
     public Descarga historialEnTexto() {
         exigir(Permiso.VER);
         CampeonatoService servicio = espacio(Permiso.VER, true).servicio();
@@ -457,8 +607,13 @@ public class ApiControlador {
     }
 
     /**
-     * Abre un respaldo. Con varios campeonatos entra como uno mas del Organizador (no reemplaza a ninguno); con
-     * uno solo, reemplaza al que estaba (el anterior queda en el historial si tuvo partidos).
+     * Opens a backup. With several championships it is added as one more of the organizer, replacing none; with a
+     * single championship it replaces the current one, which stays in the history if it had matches.
+     *
+     * @param datos backup file contents
+     * @return the JSON response
+     * @throws ReglaNegocioException if the user may not manage championships
+     * @throws Exception             if the file cannot be read or stored
      */
     public Map<String, Object> abrirRespaldo(byte[] datos) throws Exception {
         exigir(Permiso.GESTIONAR_CAMPEONATO);
@@ -469,19 +624,34 @@ public class ApiControlador {
         return respuesta("Se abrió «" + servicio.getCampeonato().getNombreCampeonato() + "».");
     }
 
-    /** Nombre de archivo a partir del nombre del campeonato (solo letras, numeros, - y _). */
+    /** Builds a file name from the championship name, keeping only letters, digits, {@code -} and {@code _}. */
     private static String nombreArchivo(CampeonatoService servicio) {
         String limpio = servicio.hayCampeonato() ? servicio.getCampeonato().getNombreCampeonato().trim().replaceAll("[^a-zA-Z0-9-_]+", "_") : "";
         return limpio.isEmpty() ? "campeonato" : limpio;
     }
 
-    /** Foto de un jugador o escudo (la pide ServidorWeb para /api/foto/{nombre}); basta con tener sesion. */
+    /**
+     * Reads a player photo or team crest for {@code /api/foto/{nombre}}; any session is enough.
+     *
+     * @param nombre stored image name
+     * @return the image bytes
+     * @throws ReglaNegocioException with code {@code LOGIN} without session
+     * @throws Exception             if the image cannot be read
+     */
     public byte[] foto(String nombre) throws Exception {
         exigirSesion();
         return c.fotos.get().leerGuardada(nombre);
     }
 
-    /** Foto de una noticia (/api/imagen/{nombre}). Las de propuestas pendientes solo las ve quien modera. */
+    /**
+     * Reads a news image for {@code /api/imagen/{nombre}}; images of pending proposals are shown only to
+     * moderators.
+     *
+     * @param nombre stored image name
+     * @return the image bytes
+     * @throws ReglaNegocioException with code {@code LOGIN} without session
+     * @throws Exception             if the image cannot be read or is not visible
+     */
     public byte[] imagenNoticia(String nombre) throws Exception {
         exigirSesion();
         return c.noticias.imagen(nombre, puede(Permiso.MODERAR_NOTICIAS));

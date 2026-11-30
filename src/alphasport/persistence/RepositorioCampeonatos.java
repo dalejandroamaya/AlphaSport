@@ -3,35 +3,52 @@ package alphasport.persistence;
 import java.util.List;
 
 /**
- * Los campeonatos en curso (puede haber varios a la vez, cada uno con su dueno). Da un
- * {@link RepositorioCampeonato} atado a cada uno: lo que se guarda en uno nunca toca a otro.
- * La version real es {@link alphasport.persistence.postgres.PostgresRepositorioCampeonatos}; la de memoria es
- * para las pruebas.
+ * The active championships; there may be several at once, each with its owner. It hands out a
+ * {@link RepositorioCampeonato} bound to each one, so storing one never touches another. The real version is
+ * {@link alphasport.persistence.postgres.PostgresRepositorioCampeonatos}; the memory one is for the tests.
  */
 public interface RepositorioCampeonatos {
 
     /**
-     * Un campeonato en curso.
+     * An active championship.
      *
-     * @param propietario id del Organizador dueno (0 = sin dueno)
-     * @param organizador su nombre para mostrar (null si no tiene dueno)
+     * @param codigo      championship code
+     * @param propietario owning organizer id ({@code 0} = no owner)
+     * @param organizador owner display name, or {@code null} without owner
      */
     record Activo(String codigo, int propietario, String organizador) {
     }
 
-    /** Los campeonatos en curso, del mas antiguo al mas nuevo. */
+    /**
+     * Lists the active championships, oldest first.
+     *
+     * @return the active championships
+     * @throws PersistenciaException if the storage fails
+     */
     List<Activo> activos() throws PersistenciaException;
 
-    /** Repositorio atado al campeonato en curso con ese codigo (si no existe, cargar() devuelve vacio). */
+    /**
+     * Opens the repository bound to the active championship with that code.
+     *
+     * @param codigo championship code
+     * @return the repository; its {@code cargar()} is empty if the championship does not exist
+     */
     RepositorioCampeonato abrir(String codigo);
 
-    /** Repositorio para un campeonato que todavia no existe: el primer guardado lo crea. */
+    /**
+     * Opens a repository for a championship that does not exist yet; the first store creates it.
+     *
+     * @return the repository
+     */
     RepositorioCampeonato nuevo();
 
     /**
-     * Un Organizador toma un campeonato en curso que no tiene dueno. Si ya tiene dueno no cambia nada.
+     * Lets an organizer take an active championship without owner; one that already has an owner is unchanged.
      *
-     * @return true si lo tomo
+     * @param codigo      championship code
+     * @param propietario organizer id
+     * @return {@code true} if the organizer took it
+     * @throws PersistenciaException if the storage fails
      */
     boolean tomar(String codigo, int propietario) throws PersistenciaException;
 }

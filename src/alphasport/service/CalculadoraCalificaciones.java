@@ -16,36 +16,46 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * [REQ-07] Calificacion de los jugadores de un partido, enfoque hibrido:
+ * [REQ-07] Rates the players of a match with a hybrid approach:
  * <ol>
- * <li><b>Nota del sistema</b>: la calcula una {@link ReglaPuntuacion} a partir del {@link DesempenoJugador}; por defecto
- * {@link PuntuacionNotaPartido} (base 6.0, goles, asistencias, tarjetas y valla invicta, entre 1.0 y 10.0).</li>
- * <li><b>Voto del publico</b>: mientras la votacion esta abierta cada visitante califica a cada jugador del
- * 1 al 10, una sola vez por dispositivo (ver {@link ReglasVotacion}).</li>
- * <li><b>Nota final</b>: la del sistema si no hay votos; si los hay, (sistema + promedio del publico) / 2,
- * redondeada a 1 decimal. El MVP es el jugador con la nota final mas alta.</li>
+ * <li><b>System rating</b>: a {@link ReglaPuntuacion} scores each {@link DesempenoJugador}; by default
+ * {@link PuntuacionNotaPartido} (base 6.0 adjusted by goals, assists, cards and clean sheet, from 1.0 to 10.0).</li>
+ * <li><b>Public vote</b>: while the vote is open, each fan rates each player from 1 to 10 once per device
+ * (see {@link ReglasVotacion}).</li>
+ * <li><b>Final rating</b>: the system rating without votes; otherwise (system + public average) / 2, rounded to
+ * one decimal. The MVP is the player with the highest final rating.</li>
  * </ol>
- * Solo tiene metodos estaticos; el resultado de {@link #calcular} es un {@link CalificacionesPartido}. Para otro conjunto de
- * puntos (Fantasy) basta con otra ReglaPuntuacion. La version web tiene su gemela en web/js/service/calificaciones.js.
+ * The result is a {@link CalificacionesPartido}. The web version mirrors it in
+ * {@code web/js/service/calificaciones.js}.
  */
 public final class CalculadoraCalificaciones {
 
     private CalculadoraCalificaciones() {
     }
 
-    /* ---------------------------------------------------------------- calculo */
-
     /**
-     * Califica a los jugadores del partido.
+     * Rates the players of a match with the default scoring rules.
      *
-     * @param ahora       hora actual en ms (se pasa para poder probar el cierre de la votacion)
-     * @param dispositivo identificador del navegador o equipo que consulta (para mostrar su voto); puede ser null
+     * @param campeonato  championship the match belongs to
+     * @param partido     match to rate
+     * @param ahora       current time in milliseconds, used to decide whether the vote is open
+     * @param dispositivo device that asks, used to show its own votes; may be {@code null}
+     * @return the ratings of both teams, the vote state and the MVP
      */
     public static CalificacionesPartido calcular(Campeonato campeonato, Partido partido, long ahora, String dispositivo) {
         return calcular(campeonato, partido, ahora, dispositivo, PuntuacionNotaPartido.REGLAS);
     }
 
-    /** Igual, con otras reglas para la nota del sistema. */
+    /**
+     * Rates the players of a match with the given scoring rules for the system rating.
+     *
+     * @param campeonato  championship the match belongs to
+     * @param partido     match to rate
+     * @param ahora       current time in milliseconds
+     * @param dispositivo device that asks; may be {@code null}
+     * @param reglas      rules that compute the system rating
+     * @return the ratings of both teams, the vote state and the MVP
+     */
     public static CalificacionesPartido calcular(Campeonato campeonato, Partido partido, long ahora, String dispositivo,
             ReglaPuntuacion reglas) {
         String motivo = "";
@@ -67,11 +77,15 @@ public final class CalculadoraCalificaciones {
                 marcarMvp(local, idMvp), marcarMvp(visitante, idMvp), idMvp);
     }
 
-    /* ---------------------------------------------------------------- nota del sistema */
-
     /**
-     * Ids de quienes jugaron por ese equipo, en orden: titulares, ingresados de cambio y, por si el
-     * XI no se registro, cualquiera con un gol, una asistencia o una tarjeta en el partido.
+     * Returns who played for the team: starters, substitutes who came on and, in case the starting eleven was
+     * not recorded, anyone with a goal, an assist or a card. Players no longer in the squad are left out because
+     * they cannot be shown or rated.
+     *
+     * @param c        championship with the squads
+     * @param p        match
+     * @param idEquipo team identifier
+     * @return the player ids in that order
      */
     static Set<Integer> participantes(Campeonato c, Partido p, int idEquipo) {
         Set<Integer> ids = new LinkedHashSet<>(p.getTitularesDe(idEquipo));
@@ -94,7 +108,6 @@ public final class CalculadoraCalificaciones {
                 ids.add(t.getIdJugador());
             }
         }
-        // Solo cuentan los que siguen en la plantilla (un jugador borrado ya no se puede mostrar ni votar).
         Equipo equipo = c.buscarEquipo(idEquipo);
         ids.removeIf(id -> equipo == null || equipo.getJugadores().stream().noneMatch(j -> j.getId() == id));
         return ids;
@@ -117,17 +130,15 @@ public final class CalculadoraCalificaciones {
                     d.titular(), d.goles(), d.asistencias(), d.amarillas(), d.rojas(), d.portero() ? d.golesRecibidos() : 0, nota,
                     List.copyOf(desglose), votos.size(), PuntuacionNotaPartido.redondear(promedio), notaFinal, false, miVoto));
         }
-        // Titulares primero y luego los que entraron; dentro de cada grupo, por linea (Porteria a Ataque) y dorsal.
+        // Starters first, then substitutes; within each group by line (goalkeeper to attack) and shirt number.
         lista.sort(Comparator.comparing((Calificacion x) -> !x.titular()).thenComparingInt(x -> Jugador.lineaDe(x.posicion()))
                 .thenComparingInt(Calificacion::dorsal));
         return lista;
     }
 
-    /* ---------------------------------------------------------------- MVP */
-
     /**
-     * Id del MVP: la nota final mas alta. Empates: mas goles, mas asistencias, mejor nota del sistema,
-     * titular antes que suplente y, al final, el local y el dorsal mas bajo. 0 si nadie jugo.
+     * Picks the MVP: highest final rating; ties go to more goals, more assists, better system rating, starter
+     * over substitute, home team and lowest shirt number. Returns 0 if nobody played.
      */
     private static int mvp(List<Calificacion> local, List<Calificacion> visitante) {
         List<Calificacion> todos = new ArrayList<>(local);

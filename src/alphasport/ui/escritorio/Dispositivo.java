@@ -4,9 +4,9 @@ import java.util.UUID;
 import java.util.prefs.Preferences;
 
 /**
- * [REQ-07] Identificador anonimo de este equipo para las votaciones del publico: se crea al azar la
- * primera vez y se guarda en las preferencias del usuario de Windows (no en datos/), asi sigue siendo
- * el mismo aunque se cierre el programa o se cambie de campeonato. No contiene datos personales.
+ * [REQ-07] Anonymous id of this computer for the public votes. It is created at random the first time and kept in
+ * the Windows user preferences (not in {@code datos/}), so it stays the same across restarts and championships.
+ * It holds no personal data.
  */
 final class Dispositivo {
 
@@ -16,6 +16,11 @@ final class Dispositivo {
     private Dispositivo() {
     }
 
+    /**
+     * Returns this computer's device id, creating it the first time.
+     *
+     * @return the device id
+     */
     static synchronized String id() {
         if (id == null) {
             try {
@@ -26,7 +31,8 @@ final class Dispositivo {
                     preferencias.put(CLAVE, id);
                 }
             } catch (RuntimeException | Error e) {
-                id = UUID.randomUUID().toString(); // sin preferencias: vale solo mientras el programa este abierto
+                // Without preferences it lasts only while the program is open.
+                id = UUID.randomUUID().toString();
             }
         }
         return id;

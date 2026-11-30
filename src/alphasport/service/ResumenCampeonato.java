@@ -9,9 +9,9 @@ import alphasport.model.Partido;
 import alphasport.model.TipoFase;
 
 /**
- * Resultados finales de un campeonato para el historial: clasificacion
- * final, podio, premios (equipo mas goleador, valla menos vencida, fair
- * play, mayor goleada) y totales. Sirve para entregar premios.
+ * Final results of a championship for the history: final ranking, podium, awards (top-scoring team, best defence,
+ * fair play, biggest win) and totals, used to hand out prizes. It relies on {@link TablaPosiciones} and
+ * {@link MotorCampeonato}.
  */
 public class ResumenCampeonato {
 
@@ -19,6 +19,11 @@ public class ResumenCampeonato {
     private final MotorCampeonato motor;
     private final ArrayList<FilaTabla> tablaGeneral;
 
+    /**
+     * Computes the overall table of the championship.
+     *
+     * @param campeonato championship to summarize
+     */
     public ResumenCampeonato(Campeonato campeonato) {
         this.campeonato = campeonato;
         this.motor = new MotorCampeonato(campeonato);
@@ -34,12 +39,20 @@ public class ResumenCampeonato {
     }
 
     /**
-     * Estadisticas de todos los partidos del torneo (todas las fases).
+     * Returns the overall table built from every match of every phase.
+     *
+     * @return the overall table
      */
     public ArrayList<FilaTabla> getTablaGeneral() {
         return tablaGeneral;
     }
 
+    /**
+     * Finds a team's row in the overall table.
+     *
+     * @param idEquipo team identifier
+     * @return the row, or {@code null} if the team is not in the table
+     */
     public FilaTabla filaDe(int idEquipo) {
         for (FilaTabla f : tablaGeneral) {
             if (f.getIdEquipo() == idEquipo) {
@@ -49,21 +62,19 @@ public class ResumenCampeonato {
         return null;
     }
 
-    // =====================================================================
-    //  CLASIFICACION FINAL
-    // =====================================================================
     /**
-     * Orden final de todos los equipos: el campeon primero; luego los que
-     * llegaron a una fase mas avanzada; dentro de la misma fase, los que
-     * llegaron mas lejos (llaves) o quedaron mejor en su tabla; y por ultimo
-     * la tabla general.
+     * Ranks every team: the champion first, then those who reached a later phase; within the same phase, those who
+     * went further in the bracket or finished higher in their table; finally the overall table.
+     *
+     * @return the final ranking
      */
     public ArrayList<FilaTabla> clasificacionFinal() {
         HashMap<Integer, int[]> claves = new HashMap<>();
         for (FilaTabla f : tablaGeneral) {
             claves.put(f.getIdEquipo(), claveDe(f.getIdEquipo()));
         }
-        ArrayList<FilaTabla> orden = new ArrayList<>(tablaGeneral); // ya viene ordenada por la tabla general
+        // Already sorted by the overall table, which breaks the remaining ties.
+        ArrayList<FilaTabla> orden = new ArrayList<>(tablaGeneral);
         orden.sort((a, b) -> {
             if (a.getIdEquipo() == campeonato.getIdCampeon()) {
                 return -1;
@@ -83,9 +94,7 @@ public class ResumenCampeonato {
         return orden;
     }
 
-    /**
-     * {ultima fase en la que participo, que tan lejos llego en ella (mayor es mejor)}
-     */
+    /** Returns {last phase played, how far the team got in it}; higher is better in both. */
     private int[] claveDe(int idEquipo) {
         int ultimaFase = -1;
         for (int i = 0; i < campeonato.getFases().size(); i++) {
@@ -99,7 +108,8 @@ public class ResumenCampeonato {
         Fase fase = campeonato.getFases().get(ultimaFase);
         int avance;
         if (fase.getTipo() == TipoFase.ELIMINATORIA || fase.getTipo() == TipoFase.DOBLE_ELIMINACION) {
-            avance = 0; // ronda mas alta que jugo
+            // Highest round played.
+            avance = 0;
             for (Partido p : campeonato.partidosDeFase(ultimaFase)) {
                 if (p.involucra(idEquipo)) {
                     avance = Math.max(avance, p.getRonda());
@@ -117,16 +127,18 @@ public class ResumenCampeonato {
         for (int g = 0; g < fase.getGrupos().size(); g++) {
             int pos = MotorCampeonato.ids(motor.tablaDeGrupo(indiceFase, g)).indexOf(idEquipo);
             if (pos >= 0) {
-                // En una liga con divisiones todos los de la Liga A van antes que los de la Liga B, etc.
+                // In a league with divisions, every Liga A team ranks above every Liga B team, and so on.
                 return fase.isDivisiones() ? g * 1000 + pos : pos;
             }
         }
         return 99;
     }
 
-    // =====================================================================
-    //  PREMIOS
-    // =====================================================================
+    /**
+     * Finds the team that scored the most goals.
+     *
+     * @return its row, or {@code null} if no team has played
+     */
     public FilaTabla equipoMasGoleador() {
         FilaTabla mejor = null;
         for (FilaTabla f : tablaGeneral) {
@@ -138,7 +150,9 @@ public class ResumenCampeonato {
     }
 
     /**
-     * Menos goles recibidos por partido (asi no gana un equipo que jugo menos).
+     * Finds the best defence: fewest goals conceded per match, so a team that played less does not win by default.
+     *
+     * @return its row, or {@code null} if no team has played
      */
     public FilaTabla vallaMenosVencida() {
         FilaTabla mejor = null;
@@ -154,7 +168,9 @@ public class ResumenCampeonato {
     }
 
     /**
-     * Menos puntos de tarjetas por partido (amarilla = 1, roja = 3).
+     * Finds the fair-play winner: fewest card points per match (yellow = 1, red = 3).
+     *
+     * @return its row, or {@code null} if no team has played
      */
     public FilaTabla premioFairPlay() {
         FilaTabla mejor = null;
@@ -169,6 +185,11 @@ public class ResumenCampeonato {
         return mejor;
     }
 
+    /**
+     * Finds the played match with the largest goal difference.
+     *
+     * @return the match, or {@code null} if none was played
+     */
     public Partido mayorGoleada() {
         Partido mayor = null;
         for (Partido p : campeonato.getPartidos()) {
@@ -183,6 +204,11 @@ public class ResumenCampeonato {
         return mayor;
     }
 
+    /**
+     * Counts the played matches.
+     *
+     * @return the number of played matches
+     */
     public int partidosJugados() {
         int total = 0;
         for (Partido p : campeonato.getPartidos()) {
@@ -193,6 +219,11 @@ public class ResumenCampeonato {
         return total;
     }
 
+    /**
+     * Adds up the goals of all played matches.
+     *
+     * @return the total goals
+     */
     public int golesTotales() {
         int total = 0;
         for (Partido p : campeonato.getPartidos()) {
@@ -204,8 +235,9 @@ public class ResumenCampeonato {
     }
 
     /**
-     * Texto con el podio y los premios (se muestra en el historial y se
-     * puede exportar para hacer diplomas o entregar premios).
+     * Builds the text with the podium and the awards, shown in the history and exportable for certificates.
+     *
+     * @return the summary text
      */
     public String texto() {
         Campeonato c = campeonato;

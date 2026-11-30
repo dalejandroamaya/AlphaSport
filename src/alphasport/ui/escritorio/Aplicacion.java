@@ -68,22 +68,26 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 
 /**
- * Version de escritorio (JavaFX): misma interfaz y mismas reglas que la web,
- * hablando con la capa service a traves del ApiControlador, sin servidor.
+ * Desktop version (JavaFX): the same interface and rules as the web, talking to the service layer through
+ * {@link alphasport.ui.ApiControlador} without a server. It builds the sign-in screen and the main window, and
+ * opens {@link Dialogos} and the views ({@link VistaVotaciones}, {@link VistaDetallePartido}).
  */
 public class Aplicacion extends Application {
 
+    /** Keys of the sidebar views, in menu order. */
     static final String[] VISTAS = {"campeonatos", "equipos", "partidos", "votaciones", "posiciones", "llaves", "sanciones", "noticias", "reglas", "perfil"};
     /**
-     * Vistas que el visitante no ve (no le aportan: son de gestión). «Campeonatos» la ven los dos: el Organizador
-     * gestiona los suyos y el Aficionado elige cuál seguir.
+     * Views the fan does not see, since they are for management. Both roles see «Campeonatos»: the organizer
+     * manages theirs and the fan picks which one to follow.
      */
     static final java.util.Set<String> VISTAS_SOLO_ADMIN = java.util.Set.of("equipos", "reglas");
-    /** Vistas que solo ve el visitante: el administrador no vota [REQ-07]. */
+    /** Views only the fan sees: the organizer does not vote [REQ-07]. */
     static final java.util.Set<String> VISTAS_SOLO_VISITANTE = java.util.Set.of("votaciones");
-    /** Vista con la que entra el visitante. */
+    /** View the fan starts on. */
     static final String VISTA_INICIAL_VISITANTE = "partidos";
+    /** Display names of {@link #VISTAS}, in the same order. */
     static final String[] NOMBRES_VISTAS = {"Mis campeonatos", "Equipos", "Partidos", "Votaciones", "Posiciones", "Llaves", "Estadísticas", "Noticias", "Reglas", "Mi perfil"};
+    /** SVG icon paths of {@link #VISTAS}, in the same order. */
     static final String[] ICONOS_VISTAS = {
         "M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 17h6v4H9z",
         "M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z",
@@ -95,7 +99,7 @@ public class Aplicacion extends Application {
         "M4 5h13v14H6a2 2 0 0 1-2-2V5ZM17 9h3v8a2 2 0 0 1-2 2M7 9h7M7 13h7M7 16h4",
         "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7",
         "M12 4a4 4 0 1 1 0 8a4 4 0 0 1 0-8ZM4 21a8 8 0 0 1 16 0"};
-    /* Iconos de trazo (24x24) en lugar de emojis. */
+    // Stroke icons (24x24) instead of emojis.
     static final String ICONO_TROFEO = "M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 17h6v4H9z";
     static final String ICONO_LUNA = "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z";
     static final String ICONO_SOL = "M12 7.8a4.2 4.2 0 1 0 0 8.4a4.2 4.2 0 1 0 0-8.4ZM12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2"
@@ -107,7 +111,7 @@ public class Aplicacion extends Application {
     static final String ICONO_DADO = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18ZM12 7l3.5 2.6-1.3 4.1H9.8L8.5 9.6Z";
     static final String ICONO_ESTADIO = "M3 10c0-2 4-4 9-4s9 2 9 4v7c0 2-4 4-9 4s-9-2-9-4zM3 10c0 2 4 4 9 4s9-2 9-4";
 
-    /** Arma la conexion, los servicios y el controlador; se cierra al salir. */
+    // Builds the connection, services and controller; closed on exit.
     private final FabricaAplicacion fabrica = new FabricaAplicacion();
     Stage stage;
     ApiControlador api;
@@ -125,19 +129,19 @@ public class Aplicacion extends Application {
     private final Label estado = new Label();
     private final Label chipEstado = new Label();
     private final Button btnCampeon = new Button("Ver campeón");
-    /** Selector del campeonato que gestiona el Organizador, en la cabecera (solo si tiene dos o más). */
+    // Header selector of the championship the organizer manages, shown only with two or more.
     private final ComboBox<String> selector = new ComboBox<>();
     private final HBox filaSelector = new HBox(8);
-    /** Código de cada opción del selector, en el mismo orden. */
+    // Code of each selector option, in the same order.
     private List<String> codigosSelector = List.of();
-    /** true mientras se llenan las opciones (cambiarlas no es elegir otro campeonato). */
+    // True while the options are filled in; changing them then is not choosing another championship.
     private boolean llenandoSelector;
     private HBox cabeceraTorneo;
     private String vistaAnimada = "";
     private Region fotoFondo;
     private final Button btnAvanzar = new Button();
     private final MenuItem itemSiguiente = new MenuItem("Siguiente torneo corto (Clausura)…");
-    /** Opciones de Archivo que dependen del campeonato (ver actualizarMenuArchivo). */
+    // File menu options that depend on the championship (see actualizarMenuArchivo).
     private final MenuItem itemCambiar = new MenuItem("Cambiar formato del campeonato…"), itemTerminar = new MenuItem("Terminar campeonato…"),
             itemEliminar = new MenuItem("Eliminar campeonato…"), itemRespaldo = new MenuItem("Guardar copia de seguridad"),
             itemExportar = new MenuItem("Exportar historial (.txt)");
@@ -149,10 +153,14 @@ public class Aplicacion extends Application {
     private int filtroEquipo = -1;
     private int tablaElegida;
     private String filtroSanciones = "todas";
-    private int pestanaEstadisticas; // pestaña elegida en Estadísticas (se conserva al redibujar)
-    private String pestanaNoticias;  // «pendientes» o «publicadas» (null = se elige al entrar)
-    private String pestanaPartidos = "previa"; // «previa» o «resultados» en Gestionar partidos
-    private VistaVotaciones votaciones = new VistaVotaciones(this); // [REQ-07] recuerda las notas sin enviar
+    // Tab chosen in Estadísticas, kept across redraws.
+    private int pestanaEstadisticas;
+    // «pendientes» or «publicadas» (null = chosen on entry).
+    private String pestanaNoticias;
+    // «previa» or «resultados» in Gestionar partidos.
+    private String pestanaPartidos = "previa";
+    // [REQ-07] Remembers unsent scores.
+    private VistaVotaciones votaciones = new VistaVotaciones(this);
 
     @Override
     public void start(Stage stage) {
@@ -163,7 +171,7 @@ public class Aplicacion extends Application {
             avisarSinDatos(e);
             return;
         }
-        // Si se pierde la conexión en medio de una consulta se avisa, en vez de fallar en silencio.
+        // A connection lost mid-query is reported instead of failing silently.
         Thread.currentThread().setUncaughtExceptionHandler((hilo, e) -> {
             if (e instanceof ReglaNegocioException) {
                 aviso(e.getMessage());
@@ -173,7 +181,7 @@ public class Aplicacion extends Application {
         });
         catalogo = api.consultar("catalogo");
         dialogos = new Dialogos(this);
-        // MODO DEMOSTRACIÓN: el código para verificar el correo se muestra en una ventana (además de la consola).
+        // DEMO MODE: the email verification code is shown in a window as well as on the console.
         alphasport.service.EnviadorCorreoDemostracion.alEnviar((correo, codigo) -> javafx.application.Platform.runLater(() ->
                 dialogos.mensaje("Código de verificación (modo demostración)", "No se envió un correo real. El código para "
                         + correo + " es: " + codigo + ". Vence en 15 minutos y tiene 5 intentos.")));
@@ -196,7 +204,7 @@ public class Aplicacion extends Application {
         fabrica.close();
     }
 
-    /** Sin datos no se abre la ventana principal: se explica qué revisar. */
+    /** Explains what to check when the data cannot be opened, since the main window cannot open without it. */
     private static void avisarSinDatos(Exception e) {
         javafx.scene.control.Alert alerta = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.ERROR, e.getMessage());
         alerta.setTitle("AlphaSport");
@@ -206,17 +214,28 @@ public class Aplicacion extends Application {
         javafx.application.Platform.exit();
     }
 
+    /**
+     * Returns the desktop style sheet, from the classpath or from the source folder.
+     *
+     * @return the style sheet URL
+     */
     String hojaEstilos() {
         URL recurso = getClass().getResource("escritorio.css");
         return recurso != null ? recurso.toExternalForm()
                 : Path.of("src/alphasport/ui/escritorio/escritorio.css").toUri().toString();
     }
 
+    /**
+     * Loads an image from {@code web/img} in the background.
+     *
+     * @param nombre file name
+     * @return the image
+     */
     static Image imagen(String nombre) {
         return new Image(FabricaAplicacion.CARPETA_WEB.resolve("img").resolve(nombre).toUri().toString(), true);
     }
 
-    /** Inter (regular, semibold y bold), la misma fuente de la web, guardada en web/fuentes. */
+    /** Loads Inter (regular, semibold and bold), the web's font, from {@code web/fuentes}. */
     private static void cargarFuentes() {
         Path carpeta = FabricaAplicacion.CARPETA_WEB.resolve("fuentes");
         if (!Files.isDirectory(carpeta)) {
@@ -225,13 +244,17 @@ public class Aplicacion extends Application {
         try (var archivos = Files.list(carpeta)) {
             archivos.filter(p -> p.toString().endsWith(".ttf")).forEach(p -> Font.loadFont(p.toUri().toString(), 14));
         } catch (Exception e) {
-            // Sin las fuentes propias se usa Segoe UI, definido como respaldo en el CSS.
+            // Without the bundled fonts, the CSS falls back to Segoe UI.
         }
     }
 
     /**
-     * «ALPHASPORT SOFTWARE» del logo. En la entrada cambia con el modo (azul marino en claro, claro en oscuro);
-     * en el panel lateral siempre es azul marino (el panel es blanco en claro y gris en oscuro).
+     * Builds the «ALPHASPORT SOFTWARE» logo text. On the sign-in screen it follows the theme (navy in light mode,
+     * light in dark mode); in the sidebar it is always navy, since the panel is white or grey.
+     *
+     * @param ancho     width in pixels
+     * @param segunModo whether the color follows the theme
+     * @return the logo text node
      */
     Node textoMarca(double ancho, boolean segunModo) {
         ImageView marino = new ImageView(imagen("logo-texto.png"));
@@ -250,6 +273,13 @@ public class Aplicacion extends Application {
         return new StackPane(marino, claroTexto);
     }
 
+    /**
+     * Builds a stroke icon.
+     *
+     * @param trazo  SVG path
+     * @param clases extra style classes
+     * @return the icon
+     */
     static SVGPath icono(String trazo, String... clases) {
         SVGPath s = new SVGPath();
         s.setContent(trazo);
@@ -259,8 +289,8 @@ public class Aplicacion extends Application {
     }
 
     /*
-     * Escenario común a todas las pantallas: la foto del estadio (noche o día) levemente desenfocada,
-     * un velo para la lectura y dos haces de reflector que se encienden al abrir y oscilan despacio.
+     * Backdrop shared by every screen: the stadium photo (night or day) slightly blurred, a veil for readability and
+     * two floodlight beams that switch on when opening and sway slowly.
      */
     private StackPane escenario(Node contenido) {
         fotoFondo = new Region();
@@ -320,6 +350,7 @@ public class Aplicacion extends Application {
         scene.setRoot(escena);
     }
 
+    /** Switches between light and dark mode. */
     void alternarTema() {
         claro = !claro;
         if (claro) {
@@ -331,17 +362,21 @@ public class Aplicacion extends Application {
         botonesTema.forEach(this::rotularTema);
     }
 
-    /** Botones de tema de la pantalla actual (uno en la entrada y uno en el panel). */
+    // Theme buttons of the current screen (one on sign-in and one in the panel).
     private final List<Button> botonesTema = new ArrayList<>();
 
-    /** Un solo botón de tema, solo con ícono: sol en modo oscuro (pasa a claro) y luna en modo claro (pasa a oscuro). */
+    /** Labels a theme button with an icon only: sun in dark mode (to light) and moon in light mode (to dark). */
     private void rotularTema(Button b) {
         b.setGraphic(icono(claro ? ICONO_LUNA : ICONO_SOL));
         b.setTooltip(new Tooltip(claro ? "Cambiar a modo oscuro" : "Cambiar a modo claro"));
         b.setAccessibleText(claro ? "Cambiar a modo oscuro" : "Cambiar a modo claro");
     }
 
-    /** En la coronación, los focos del estadio se vuelven dorados. */
+    /**
+     * Turns the stadium spotlights gold during the crowning, or back to normal.
+     *
+     * @param activa whether the celebration is on
+     */
     void coronacion(boolean activa) {
         if (activa) {
             scene.getRoot().getStyleClass().add("coronacion");
@@ -350,15 +385,28 @@ public class Aplicacion extends Application {
         }
     }
 
+    /**
+     * Creates a theme toggle button for the current screen.
+     *
+     * @return the button
+     */
     Button botonTema() {
         Button b = boton("", "fantasma", "icono-solo");
         rotularTema(b);
         b.setOnAction(e -> alternarTema());
-        botonesTema.removeIf(x -> x.getScene() == null); // los de pantallas anteriores
+        // Those of previous screens.
+        botonesTema.removeIf(x -> x.getScene() == null);
         botonesTema.add(b);
         return b;
     }
 
+    /**
+     * Creates a styled button that never shrinks below its text.
+     *
+     * @param texto  button text
+     * @param clases extra style classes
+     * @return the button
+     */
     static Button boton(String texto, String... clases) {
         Button b = new Button(texto);
         b.setMinWidth(Region.USE_PREF_SIZE);
@@ -367,6 +415,13 @@ public class Aplicacion extends Application {
         return b;
     }
 
+    /**
+     * Creates a wrapping label.
+     *
+     * @param texto  label text
+     * @param clases style classes
+     * @return the label
+     */
     static Label etiqueta(String texto, String... clases) {
         Label l = new Label(texto);
         l.getStyleClass().addAll(clases);
@@ -374,7 +429,11 @@ public class Aplicacion extends Application {
         return l;
     }
 
-    /** Flechas de cambio: verde la del que entra, roja la del que sale. */
+    /**
+     * Builds the substitution arrows: green for the player coming in, red for the one leaving.
+     *
+     * @return the icon
+     */
     static Node iconoCambio() {
         SVGPath entra = icono(ICONO_ENTRA, "icono-mini", "icono-entra");
         SVGPath sale = icono(ICONO_SALE, "icono-mini", "icono-sale");
@@ -383,6 +442,11 @@ public class Aplicacion extends Application {
         return h;
     }
 
+    /**
+     * Creates a spacer that grows in both directions.
+     *
+     * @return the spacer
+     */
     static Region espacio() {
         Region r = new Region();
         HBox.setHgrow(r, Priority.ALWAYS);
@@ -390,7 +454,7 @@ public class Aplicacion extends Application {
         return r;
     }
 
-    /** Muestra u oculta las etiquetas de la cabecera (formato, equipos y estado del torneo). */
+    /** Shows or hides the header labels: format, teams and tournament state. */
     private void mostrarDatosCabecera(boolean visibles) {
         for (Node nodo : List.of(chipEstado, chipFormato, chipEquipos, estado)) {
             nodo.setVisible(visibles);
@@ -398,15 +462,22 @@ public class Aplicacion extends Application {
         }
     }
 
-    /* ---------------------------------------------------------------- permisos */
-
-    /** true si quien inicio sesion puede crear, editar o eliminar. */
+    /**
+     * Tells whether the signed-in user may create, edit or delete.
+     *
+     * @return {@code true} for an organizer
+     */
     boolean puedeEditar() {
         Usuario u = api.getUsuarioActual();
         return u != null && u.puedeEditar();
     }
 
-    /** true si el usuario actual puede abrir esa vista (y si es «Llaves», si el formato las tiene). */
+    /**
+     * Tells whether the current user may open a view; «Llaves» also requires a format with brackets.
+     *
+     * @param vista view key
+     * @return {@code true} if it can be opened
+     */
     boolean puedeVer(String vista) {
         if (vista.equals("llaves") && !usaLlaves()) {
             return false;
@@ -414,7 +485,11 @@ public class Aplicacion extends Application {
         return puedeEditar() ? !VISTAS_SOLO_VISITANTE.contains(vista) : !VISTAS_SOLO_ADMIN.contains(vista);
     }
 
-    /** Oculta (y saca del layout) los controles de edicion cuando el usuario es visitante. */
+    /**
+     * Hides editing controls, and removes them from the layout, when the user is a fan.
+     *
+     * @param nodos editing controls
+     */
     void soloAdmin(Node... nodos) {
         boolean admin = puedeEditar();
         for (Node nodo : nodos) {
@@ -423,15 +498,24 @@ public class Aplicacion extends Application {
         }
     }
 
-    /** Lo mismo para opciones de menu (MenuItem no es un Node). */
+    /**
+     * Hides editing menu options when the user is a fan; a {@code MenuItem} is not a {@code Node}.
+     *
+     * @param items editing menu options
+     */
     void soloAdmin(MenuItem... items) {
         for (MenuItem item : items) {
             item.setVisible(puedeEditar());
         }
     }
 
-    /* ---------------------------------------------------------------- acciones */
-
+    /**
+     * Runs an API action, stores the new state and redraws; errors become an answer instead of an exception.
+     *
+     * @param ruta   route path
+     * @param cuerpo JSON body
+     * @return the answer, with {@code ok: false} and the error message when it fails
+     */
     Map<String, Object> ejecutar(String ruta, Map<String, Object> cuerpo) {
         Map<String, Object> r;
         try {
@@ -439,7 +523,8 @@ public class Aplicacion extends Application {
         } catch (ReglaNegocioException e) {
             return mapa("ok", false, "codigo", e.getCodigo(), "error", e.getMessage());
         } catch (Exception e) {
-            e.printStackTrace(); // el detalle técnico queda en la consola
+            // The technical detail stays on the console.
+            e.printStackTrace();
             return mapa("ok", false, "codigo", "ERROR", "error", alphasport.ui.MensajeUsuario.de(e));
         }
         E = m(r, "estado");
@@ -447,7 +532,7 @@ public class Aplicacion extends Application {
         return r;
     }
 
-    /** Vuelve a pedir el estado y dibuja (por ejemplo, cuando vence una votación sin que nadie haga nada). */
+    /** Requests the state again and redraws, for example when a vote expires with nobody acting. */
     void refrescar() {
         if (api.getUsuarioActual() != null) {
             E = api.consultar("estado");
@@ -455,6 +540,11 @@ public class Aplicacion extends Application {
         }
     }
 
+    /**
+     * Shows a short toast message; a blank text is ignored.
+     *
+     * @param texto message
+     */
     void aviso(String texto) {
         if (texto == null || texto.isBlank()) {
             return;
@@ -471,11 +561,10 @@ public class Aplicacion extends Application {
         animacionToast.play();
     }
 
-    /* ---------------------------------------------------------------- login */
-
     private static void mostrarErrorLogin(Label error, Throwable ex) {
         if (!(ex instanceof alphasport.service.ReglaNegocioException)) {
-            ex.printStackTrace(); // un error inesperado queda también en la consola para revisarlo
+            // An unexpected error also stays on the console for review.
+            ex.printStackTrace();
         }
         boolean malCompilado = String.valueOf(ex.getMessage()).contains("Unresolved compilation");
         error.setText(malCompilado
@@ -485,9 +574,10 @@ public class Aplicacion extends Application {
         error.setVisible(true);
     }
 
-    /** Pantalla de entrada: pestañas «Iniciar sesión» y «Registrarse» en la misma tarjeta. */
+    /** Shows the sign-in screen, with the «Iniciar sesión» and «Registrarse» tabs on the same card. */
     void mostrarLogin() {
-        detenerActualizacion(); // sin sesión no hay nada que revisar
+        // Without a session there is nothing to check.
+        detenerActualizacion();
         ImageView icono = new ImageView(imagen("logo.png"));
         icono.setFitWidth(104);
         icono.setPreserveRatio(true);
@@ -496,7 +586,7 @@ public class Aplicacion extends Application {
         VBox logo = new VBox(12, icono, textoMarca(240, true));
         logo.setAlignment(Pos.CENTER);
 
-        // ---- Iniciar sesión
+        // Sign in.
         TextField usuario = new TextField();
         usuario.setPromptText("Usuario");
         PasswordField clave = new PasswordField();
@@ -508,7 +598,7 @@ public class Aplicacion extends Application {
         entrar.setOnAction(e -> entrarConCuenta(error, "login", mapa("usuario", usuario.getText(), "clave", clave.getText()), clave));
         VBox formEntrar = formularioAcceso(campoAcceso("Usuario", usuario), campoAcceso("Contraseña", clave), error, entrar);
 
-        // ---- Registrarse: primero el tipo de cuenta (sin elegir ninguno por defecto)
+        // Sign up: the account type comes first, with none chosen by default.
         ToggleGroup tipos = new ToggleGroup();
         HBox opcionesTipo = new HBox(10, tipoCuenta(tipos, "ORGANIZADOR", "Organizador", "Crea y gestiona torneos, equipos, partidos y noticias."),
                 tipoCuenta(tipos, "AFICIONADO", "Aficionado", "Sigue resultados y noticias, comenta y califica a los jugadores."));
@@ -525,8 +615,8 @@ public class Aplicacion extends Application {
         Label errorRegistro = errorAcceso();
         Button crear = boton("Crear cuenta", "primario", "ancho");
         crear.setMaxWidth(Double.MAX_VALUE);
-        // Usuario, correo, contraseña y confirmación se revisan mientras se escribe, con las mismas reglas y textos
-        // que el servicio; «Crear cuenta» espera a que todo cumpla. El inicio de sesión no revisa nada de esto.
+        // Username, email, password and confirmation are checked while typing with the service's rules and texts;
+        // «Crear cuenta» waits until everything passes. Sign-in checks none of this.
         VBox reglasUsuario = listaReglas();
         VBox reglasClave = listaReglas();
         Label estadoCorreo = pistaEstado();
@@ -544,7 +634,7 @@ public class Aplicacion extends Application {
             campo.textProperty().addListener((o, antes, ahora) -> marcarReglas.run());
         }
         marcarReglas.run();
-        // El tipo elegido viaja tal cual: el servicio solo acepta ORGANIZADOR o AFICIONADO y valida todo lo demás.
+        // The chosen type is sent as is: the service only accepts ORGANIZADOR or AFICIONADO and validates the rest.
         crear.setOnAction(e -> entrarConCuenta(errorRegistro, "registro", mapa(
                 "tipo", tipos.getSelectedToggle() == null ? "" : tipos.getSelectedToggle().getUserData(),
                 "nombre", nombre.getText(), "usuario", nuevoUsuario.getText(), "correo", correo.getText(),
@@ -560,10 +650,10 @@ public class Aplicacion extends Application {
         pestanas.setTabClosingPolicy(javafx.scene.control.TabPane.TabClosingPolicy.UNAVAILABLE);
         pestanas.getStyleClass().addAll("detalle-pestanas", "pestanas-acceso");
         pestanas.getSelectionModel().selectedItemProperty().addListener((o, antes, ahora) -> {
-            // Solo la pestaña elegida tiene contenido: así la tarjeta mide lo que su formulario, no lo del más alto.
+            // Only the chosen tab has content, so the card fits its own form rather than the tallest one.
             tabEntrar.setContent(ahora == tabEntrar ? formEntrar : null);
             tabRegistro.setContent(ahora == tabRegistro ? formRegistro : null);
-            // Enter crea la cuenta en «Registrarse» y entra en «Iniciar sesión».
+            // Enter creates the account in «Registrarse» and signs in in «Iniciar sesión».
             entrar.setDefaultButton(ahora == tabEntrar);
             crear.setDefaultButton(ahora == tabRegistro);
             javafx.application.Platform.runLater(() -> (ahora == tabEntrar ? usuario : nombre).requestFocus());
@@ -573,8 +663,9 @@ public class Aplicacion extends Application {
         tarjeta.setAlignment(Pos.TOP_CENTER);
         tarjeta.getStyleClass().addAll("vidrio", "login-tarjeta");
         tarjeta.setMaxSize(480, Region.USE_PREF_SIZE);
-        tarjeta.setMinHeight(Region.USE_PREF_SIZE); // en una ventana baja se desplaza, no se aplasta
-        // El registro es más alto que la ventana pequeña: la tarjeta se desplaza en vez de cortarse.
+        // In a short window it scrolls instead of being squashed.
+        tarjeta.setMinHeight(Region.USE_PREF_SIZE);
+        // Sign-up is taller than a small window: the card scrolls instead of being cut.
         StackPane centrada = new StackPane(tarjeta);
         centrada.setPadding(new Insets(24, 16, 24, 16));
         ScrollPane desplazable = new ScrollPane(centrada);
@@ -594,7 +685,7 @@ public class Aplicacion extends Application {
         usuario.requestFocus();
     }
 
-    /** Envía «login» o «registro»; si sale bien abre la aplicación, si no muestra el error. Borra las claves escritas. */
+    /** Sends «login» or «registro», then opens the application or shows the error; typed passwords are cleared. */
     private void entrarConCuenta(Label error, String ruta, Map<String, Object> datos, PasswordField... claves) {
         try {
             Map<String, Object> r = api.ejecutar(ruta, datos);
@@ -604,8 +695,8 @@ public class Aplicacion extends Application {
             mostrarPrincipal();
             aviso(s(r, "mensaje"));
         } catch (Exception | Error ex) {
-            // Nunca falla en silencio: si algo se rompe al entrar (por ejemplo, el programa quedó mal
-            // compilado y lanza «Unresolved compilation problem»), se muestra aquí en vez de no hacer nada.
+            // Never fails silently: a break while signing in (for example a bad build throwing
+            // «Unresolved compilation problem») is shown here instead of doing nothing.
             mostrarErrorLogin(error, ex);
         }
     }
@@ -618,14 +709,24 @@ public class Aplicacion extends Application {
         return error;
     }
 
-    /** Caja para una lista de reglas (usuario o contraseña) que se marca mientras se escribe. */
+    /**
+     * Creates the box for a rule list (username or password) that is ticked while typing.
+     *
+     * @return the empty box
+     */
     static VBox listaReglas() {
         VBox lista = new VBox(2);
         lista.getStyleClass().add("reglas-clave");
         return lista;
     }
 
-    /** Dibuja las reglas como cumplida (✓) o pendiente (○) y dice si se cumplen todas. */
+    /**
+     * Draws the rules as met (✓) or pending (○).
+     *
+     * @param lista  box created by {@link #listaReglas()}
+     * @param reglas rules with their state
+     * @return {@code true} if every rule is met
+     */
     static boolean marcarReglas(VBox lista, List<alphasport.service.AutenticacionService.Regla> reglas) {
         lista.getChildren().clear();
         for (alphasport.service.AutenticacionService.Regla r : reglas) {
@@ -636,7 +737,11 @@ public class Aplicacion extends Application {
         return reglas.stream().allMatch(alphasport.service.AutenticacionService.Regla::cumple);
     }
 
-    /** Pista bajo un campo que dice en vivo si el dato sirve. */
+    /**
+     * Creates the hint under a field that tells live whether the value is valid.
+     *
+     * @return the hidden hint
+     */
     static Label pistaEstado() {
         Label pista = etiqueta("", "regla-clave");
         pista.setWrapText(true);
@@ -646,7 +751,15 @@ public class Aplicacion extends Application {
         return pista;
     }
 
-    /** El problema en rojo o el texto de «bien» en verde; oculta la pista si no se ha escrito nada. */
+    /**
+     * Shows the problem in red or the success text in green, hiding the hint while nothing is typed.
+     *
+     * @param pista    hint created by {@link #pistaEstado()}
+     * @param escrito  whether something was typed
+     * @param problema problem text, or {@code null} if the value is valid
+     * @param bien     success text
+     * @return {@code true} if something was typed and it is valid
+     */
     static boolean estadoCampo(Label pista, boolean escrito, String problema, String bien) {
         pista.setVisible(escrito);
         pista.setText(problema != null ? problema : bien);
@@ -661,15 +774,15 @@ public class Aplicacion extends Application {
         return form;
     }
 
-    /** Título del campo, el control y, si hay, una pista debajo. */
+    /** Builds a field with its title, the control and an optional hint below. */
     private static VBox campoAcceso(String titulo, Node control, String... pista) {
         Label t = etiqueta(titulo, "campo-titulo");
         t.setMaxWidth(Double.MAX_VALUE);
         VBox campo = new VBox(5, t, control);
         for (String p : pista) {
             Label ayuda = etiqueta(p, "sutil", "pista-campo");
-            // La ayuda completa, en varias líneas si hace falta (antes se cortaba con «…»): para que JavaFX la parta,
-            // la etiqueta debe poder ocupar todo el ancho y crecer en alto.
+            // The full help, wrapped if needed rather than cut with «…»: for JavaFX to wrap it, the label must be
+            // able to take the whole width and grow in height.
             ayuda.setWrapText(true);
             ayuda.setMaxWidth(Double.MAX_VALUE);
             ayuda.setMinHeight(Region.USE_PREF_SIZE);
@@ -678,11 +791,11 @@ public class Aplicacion extends Application {
         return campo;
     }
 
-    /** Tarjeta del tipo de cuenta, con el mismo estilo que las de los formatos de campeonato. */
+    /** Builds an account-type card, styled like the championship format cards. */
     private static ToggleButton tipoCuenta(ToggleGroup grupo, String rol, String titulo, String descripcion) {
         Label nombre = etiqueta(titulo, "formato-nombre");
         Label texto = etiqueta(descripcion, "formato-desc");
-        // Ancho fijo para que la descripción baje de línea en vez de cortarse con «...».
+        // Fixed width so the description wraps instead of being cut with «...».
         nombre.setPrefWidth(160);
         texto.setPrefWidth(160);
         VBox contenido = new VBox(4, nombre, texto);
@@ -695,18 +808,18 @@ public class Aplicacion extends Application {
         t.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(t, Priority.ALWAYS);
         t.setPrefWidth(200);
-        // Alto fijo, como las tarjetas de formato: un texto que baja de línea no calcula bien su alto dentro del botón.
+        // Fixed height, like the format cards: wrapped text inside a button does not compute its height well.
         t.setMinHeight(120);
         t.setPrefHeight(120);
         t.setMaxHeight(120);
         return t;
     }
 
-    /* ---------------------------------------------------------------- estructura principal */
-
+    /** Builds and shows the main window for the signed-in user: sidebar, header and the first view. */
     void mostrarPrincipal() {
         E = api.consultar("estado");
-        votaciones = new VistaVotaciones(this); // otra sesión: sin las notas a medio elegir de la anterior
+        // New session: without the previous session's half-chosen scores.
+        votaciones = new VistaVotaciones(this);
         ImageView logo = new ImageView(imagen("logo.png"));
         logo.setFitWidth(150);
         logo.setPreserveRatio(true);
@@ -727,16 +840,18 @@ public class Aplicacion extends Application {
         for (int i = 0; i < VISTAS.length; i++) {
             String clave = VISTAS[i];
             if ((puedeEditar() ? VISTAS_SOLO_VISITANTE : VISTAS_SOLO_ADMIN).contains(clave)) {
-                continue; // el visitante no ve Equipos ni Reglas; el administrador no ve Votaciones
+                // The fan does not see Equipos or Reglas; the organizer does not see Votaciones.
+                continue;
             }
             if (clave.equals("votaciones") && !vista.equals("votaciones") && (E == null || l(E, "partidos").stream().noneMatch(p -> b(m(p, "votacion"), "abierta")))) {
-                continue; // sin votaciones abiertas, la sección solo tendría un aviso vacío: no se muestra en el menú
+                // Without open votes the section would only show an empty notice, so it is left out of the menu.
+                continue;
             }
             SVGPath icono = new SVGPath();
             icono.setContent(ICONOS_VISTAS[i]);
             icono.getStyleClass().add("icono-nav");
-            // El administrador gestiona los partidos (previa y resultados); el visitante solo los consulta.
-            // El Organizador ve «Mis campeonatos»; el Aficionado, todos los campeonatos en curso.
+            // The organizer manages matches (pre-match and results); the fan only views them.
+            // The organizer sees «Mis campeonatos»; the fan, every active championship.
             String nombre = clave.equals("partidos") && puedeEditar() ? "Gestionar partidos"
                     : clave.equals("campeonatos") && !puedeEditar() ? "Campeonatos activos" : NOMBRES_VISTAS[i];
             ToggleButton b = new ToggleButton(nombre, icono);
@@ -747,7 +862,7 @@ public class Aplicacion extends Application {
             b.setOnAction(e -> mostrarVista(clave));
             navegacion.put(clave, b);
             nav.getChildren().add(b);
-            // «Llaves» siempre se crea y solo se oculta: así aparece en cuanto el formato las tiene.
+            // «Llaves» is always created and only hidden, so it appears as soon as the format has brackets.
             b.setVisible(puedeVer(clave));
             b.setManaged(puedeVer(clave));
         }
@@ -782,12 +897,13 @@ public class Aplicacion extends Application {
         estado.setGraphic(punto);
         estado.setGraphicTextGap(9);
         estado.setWrapText(true);
-        // El estado va en un chip junto al formato: sin rótulos pequeños encima del título.
+        // The state goes in a chip next to the format, with no small captions above the title.
         selector.getStyleClass().add("selector-campeonato");
         selector.setOnAction(e -> {
             int i = selector.getSelectionModel().getSelectedIndex();
             if (!llenandoSelector && i >= 0 && i < codigosSelector.size()) {
-                elegirCampeonato(codigosSelector.get(i), vista); // otro campeonato, en la misma sección
+                // Another championship, in the same section.
+                elegirCampeonato(codigosSelector.get(i), vista);
             }
         });
         filaSelector.getChildren().setAll(etiqueta("Campeonato", "sutil"), selector);
@@ -826,16 +942,18 @@ public class Aplicacion extends Application {
         StackPane raiz = new StackPane(armazon, toast);
         raiz.getStyleClass().add("fondo-app");
         ponerRaiz(raiz);
-        scene.getRoot().getStyleClass().add("plano"); // la aplicación va sobre fondo liso; la foto queda en la entrada
+        // The application uses a plain background; the photo stays on the sign-in screen.
+        scene.getRoot().getStyleClass().add("plano");
         boolean seguido = volverAlSeguido();
         if (!puedeEditar()) {
-            // El Aficionado vuelve directo al campeonato que seguía; si no seguía ninguno, empieza en «Campeonatos
-            // activos» para elegir cuál seguir, aunque haya uno solo (como en la web).
+            // The fan returns straight to the followed championship; otherwise they start in «Campeonatos activos» to
+            // pick one, even if there is only one (as on the web).
             vista = seguido ? VISTA_INICIAL_VISITANTE : "campeonatos";
         }
-        render(); // sin campeonato elegido, render() muestra la lista de campeonatos
+        // Without a chosen championship, render() shows the championship list.
+        render();
         iniciarActualizacion();
-        // La guía se muestra sola la primera vez que cada cuenta entra en este equipo.
+        // The guide shows by itself the first time each account signs in on this computer.
         String cuenta = api.getUsuarioActual().getNombre();
         try {
             java.util.prefs.Preferences p = java.util.prefs.Preferences.userNodeForPackage(Aplicacion.class);
@@ -844,15 +962,15 @@ public class Aplicacion extends Application {
                 javafx.application.Platform.runLater(() -> dialogos.guia(puedeEditar()));
             }
         } catch (RuntimeException e) {
-            // sin preferencias: no se muestra sola, sigue en el botón «?»
+            // Without preferences it does not show by itself; it stays under the «?» button.
         }
     }
 
     /**
-     * Aficionado: al entrar vuelve al campeonato que seguía en este equipo. Si ya no está en curso lo olvida y
-     * avisa; queda la lista para elegir otro.
+     * Returns a fan, on sign-in, to the championship followed on this computer. If it is no longer active it is
+     * forgotten with a notice, and the list remains to pick another.
      *
-     * @return true si quedó elegido el campeonato que seguía
+     * @return {@code true} if the followed championship was chosen
      */
     private boolean volverAlSeguido() {
         Usuario u = api.getUsuarioActual();
@@ -873,11 +991,12 @@ public class Aplicacion extends Application {
             E = m(api.ejecutar("campeonato/elegir", mapa("codigo", codigo)), "estado");
             return true;
         } catch (Exception e) {
-            return false; // no se pudo volver a él: queda la lista para elegir
+            // It could not be reopened: the list remains to choose from.
+            return false;
         }
     }
 
-    /** Recuerda (o, con null, olvida) el campeonato que sigue el Aficionado. */
+    /** Remembers the championship the fan follows, or forgets it with {@code null}. */
     private void recordarSeguido(String codigo) {
         Usuario u = api.getUsuarioActual();
         if (u != null && !puedeEditar()) {
@@ -885,16 +1004,14 @@ public class Aplicacion extends Application {
         }
     }
 
-    /* ---------------------------------------------------------------- actualización automática */
-
-    /** Cada cuánto se revisa si otro equipo cambió el campeonato (una consulta mínima a la base). */
+    /** How often to check whether another computer changed the championship, with a minimal database query. */
     static final javafx.util.Duration CADA = javafx.util.Duration.seconds(5);
     private javafx.animation.Timeline actualizador;
 
     /**
-     * En vivo: varios computadores usan la misma base (por ejemplo en Neon). Cada pocos segundos se pide el estado
-     * —el servicio solo recarga si cambió la versión del campeonato— y se redibuja únicamente si cambió algo.
-     * No molesta: se pausa con la ventana minimizada y espera mientras haya otra ventana abierta o se esté escribiendo.
+     * Starts live updates: several computers share one database (for example on Neon). Every few seconds the state
+     * is requested (the service reloads only when the championship version changed) and the screen redraws only if
+     * something changed. It pauses while minimized and waits while another window is open or someone is typing.
      */
     private void iniciarActualizacion() {
         if (actualizador == null) {
@@ -912,52 +1029,55 @@ public class Aplicacion extends Application {
 
     void revisarCambios() {
         if (api.getUsuarioActual() == null || stage.isIconified() || !stage.isShowing()) {
-            return; // minimizada: no se consulta (en una base en internet, así puede «dormir» y no gasta)
+            // Minimized: no query, so a hosted database can sleep and costs nothing.
+            return;
         }
         boolean otraVentana = javafx.stage.Window.getWindows().stream()
                 .anyMatch(w -> w != stage && w.isShowing() && w instanceof Stage);
         if (otraVentana || scene.getFocusOwner() instanceof javafx.scene.control.TextInputControl) {
-            return; // un editor o diálogo abierto, o alguien escribiendo: se revisa en la próxima vuelta
+            // An editor or dialog is open, or someone is typing: check again on the next round.
+            return;
         }
         Map<String, Object> nuevo;
         try {
             nuevo = api.consultar("estado");
         } catch (RuntimeException e) {
-            return; // sin conexión por un momento: se intenta de nuevo en la próxima vuelta
+            // Briefly offline: try again on the next round.
+            return;
         }
         if (nuevo != null && !nuevo.equals(E)) {
             String antes = b(E, "hay") ? s(m(E, "campeonato"), "codigo") : null;
             E = nuevo;
             render();
-            // El Aficionado no eligió cambiar: si ahora ve otro campeonato (el suyo terminó y quedaba uno solo), se le dice.
+            // The fan did not choose to switch: if another championship now shows (theirs ended and one remained), say so.
             boolean otro = !puedeEditar() && antes != null && b(E, "hay") && !antes.equals(s(m(E, "campeonato"), "codigo"));
             aviso(otro ? "El campeonato que seguía ya no está en curso. Ahora ve «" + s(m(E, "campeonato"), "nombre") + "»."
                     : "Actualizado con los cambios de otro equipo.");
         }
     }
 
-    /** Muestra u oculta un nodo y lo saca del layout. */
+    /** Shows or hides a node, also taking it out of the layout. */
     private static void mostrar(Node nodo, boolean visible) {
         nodo.setVisible(visible);
         nodo.setManaged(visible);
     }
 
     /**
-     * Sin campeonato elegido, los dos roles van a la lista de campeonatos: el Organizador elige cuál gestionar o
-     * crea uno; el Aficionado elige cuál seguir (o ve que no hay ninguno en curso).
+     * Shows the championship list when none is chosen: the organizer picks one to manage or creates one; the fan
+     * picks one to follow, or sees that none is active.
      */
     private void sinCampeonato() {
         boolean organizador = puedeEditar();
-        // El campeonato que seguía el Aficionado terminó o se eliminó mientras lo veía: se olvida y se avisa.
+        // The fan's championship ended or was deleted while watching: it is forgotten with a notice.
         Usuario u = api.getUsuarioActual();
         if (!organizador && u != null && CampeonatoSeguido.de(u.getNombre()) != null) {
             recordarSeguido(null);
-            // Después del aviso general de «actualizado» (que se muestra al terminar de dibujar), para que no lo tape.
+            // After the general «actualizado» notice, shown when drawing ends, so it is not covered.
             javafx.application.Platform.runLater(() -> aviso("El campeonato que seguía ya no está en curso. Elija otro."));
         }
         titulo.setText(organizador ? "Mis campeonatos" : "Campeonatos activos");
         stage.setTitle("AlphaSport · Gestor de campeonatos");
-        // Sin campeonato no hay formato, equipos, estado ni campeón que mostrar en la cabecera.
+        // Without a championship there is no format, teams, state or champion for the header.
         mostrarDatosCabecera(false);
         mostrar(btnCampeon, false);
         mostrar(btnAvanzar, false);
@@ -966,11 +1086,11 @@ public class Aplicacion extends Application {
             cabeceraTorneo.getStyleClass().remove("terminado");
         }
         navegacionSegun(false);
-        // Si estaba en Noticias se queda ahí (las generales se siguen viendo); si no, a la lista de campeonatos.
+        // Stays in Noticias if it was there (general news still show); otherwise goes to the championship list.
         mostrarVista(vista.equals("noticias") ? "noticias" : "campeonatos");
     }
 
-    /** Sin campeonato elegido solo se ven la lista de campeonatos y Noticias, como en la web. */
+    /** Shows only the championship list and Noticias when no championship is chosen, as on the web. */
     private void navegacionSegun(boolean hayCampeonato) {
         navegacion.forEach((clave, b) -> mostrar(b, puedeVer(clave)
                 && (hayCampeonato || clave.equals("campeonatos") || clave.equals("noticias"))));
@@ -981,7 +1101,8 @@ public class Aplicacion extends Application {
         menu.setGraphic(icono(ICONO_MENU));
         menu.getStyleClass().addAll("btn", "fantasma", "menu-archivo");
         MenuItem nuevo = new MenuItem("Nuevo campeonato…");
-        nuevo.setOnAction(e -> dialogos.nuevo(false, false)); // uno más: el actual sigue en curso, en «Mis campeonatos»
+        // One more: the current one stays active in «Mis campeonatos».
+        nuevo.setOnAction(e -> dialogos.nuevo(false, false));
         itemSiguiente.setOnAction(e -> siguienteTorneo());
         MenuItem cambiar = itemCambiar;
         cambiar.setOnAction(e -> {
@@ -1020,13 +1141,15 @@ public class Aplicacion extends Application {
             try {
                 api.ejecutar("logout", mapa());
             } catch (Exception ignorado) {
-                // cerrar sesion nunca falla
+                // Signing out never fails.
             }
-            pestanaNoticias = null; // el próximo administrador entra a lo que necesite atención
+            // The next organizer lands on whatever needs attention.
+            pestanaNoticias = null;
             pestanaPartidos = "previa";
             mostrarLogin();
         });
-        soloAdmin(nuevo, itemSiguiente, cambiar, terminar, cancelar, respaldo, abrir); // el respaldo, solo el Organizador dueño
+        // Backups are for the owning organizer only.
+        soloAdmin(nuevo, itemSiguiente, cambiar, terminar, cancelar, respaldo, abrir);
         MenuItem salir = new MenuItem("Salir");
         salir.setOnAction(e -> stage.close());
         menu.getItems().addAll(nuevo, itemSiguiente, cambiar, terminar, cancelar, new SeparatorMenuItem(), respaldo, abrir, exportar,
@@ -1035,8 +1158,8 @@ public class Aplicacion extends Application {
     }
 
     /**
-     * Opciones de Archivo según el campeonato (igual que en la web): sin campeonato no hay nada que terminar, cambiar
-     * ni guardar; sin equipos no hay copia de seguridad y sin partidos jugados no hay historial que exportar.
+     * Enables the File menu options for the championship, as on the web: without a championship there is nothing to
+     * end, change or save; without teams there is no backup, and without played matches no history to export.
      */
     void actualizarMenuArchivo() {
         Map<String, Object> c = b(E, "hay") ? m(E, "campeonato") : null;
@@ -1052,13 +1175,13 @@ public class Aplicacion extends Application {
         }
     }
 
-    /** Clausura de un torneo corto o nueva temporada de una liga (con ascensos y descensos si hay divisiones). */
+    /** Starts the Clausura of a short tournament or a league's next season, with promotions when it has divisions. */
     private void siguienteTorneo() {
         Map<String, Object> c = m(E, "campeonato");
         boolean liga = b(c, "esLiga");
         boolean conDivisiones = l(c, "divisiones").size() > 1;
         String actual = s(c, "nombre");
-        // Nombre sugerido: «Apertura» -> «Clausura»; en una liga sube el número final («Temporada 1» -> «Temporada 2»).
+        // Suggested name: «Apertura» -> «Clausura»; in a league the final number goes up («Temporada 1» -> «Temporada 2»).
         java.util.regex.Matcher numero = java.util.regex.Pattern.compile("(\\d+)$").matcher(actual);
         String sugerido = !liga ? actual.replace("Apertura", "Clausura")
                 : numero.find() ? actual.substring(0, numero.start()) + (Long.parseLong(numero.group(1)) + 1) : actual + " 2";
@@ -1094,7 +1217,8 @@ public class Aplicacion extends Application {
             return;
         }
         try {
-            Files.write(archivo.toPath(), api.respaldo().datos()); // por el controlador: permiso y datos al dia
+            // Through the controller: permission checked and data up to date.
+            Files.write(archivo.toPath(), api.respaldo().datos());
             aviso("Copia de seguridad guardada en " + archivo.getName());
         } catch (Exception e) {
             dialogos.mensaje("No se pudo completar", alphasport.ui.MensajeUsuario.de(e));
@@ -1118,7 +1242,7 @@ public class Aplicacion extends Application {
         }
     }
 
-    /** El historial del campeonato en un .txt; el texto lo da el controlador (con permiso y datos al dia). */
+    /** Exports the championship history to a .txt; the controller gives the text, with permission and fresh data. */
     private void exportarHistorial() {
         try {
             guardarTexto(s(m(E, "campeonato"), "nombre"), new String(api.historialEnTexto().datos(), StandardCharsets.UTF_8));
@@ -1127,6 +1251,12 @@ public class Aplicacion extends Application {
         }
     }
 
+    /**
+     * Asks where to save a text file and writes it.
+     *
+     * @param nombre suggested name, without extension
+     * @param texto  file contents
+     */
     void guardarTexto(String nombre, String texto) {
         FileChooser selector = new FileChooser();
         selector.setTitle("Guardar archivo de texto");
@@ -1143,16 +1273,24 @@ public class Aplicacion extends Application {
         }
     }
 
+    /**
+     * Builds a file name from a text, keeping only letters, digits, {@code -} and {@code _}.
+     *
+     * @param nombre source text
+     * @return the file name, or {@code campeonato} if nothing is left
+     */
     static String nombreArchivo(String nombre) {
         String limpio = nombre.trim().replaceAll("[^a-zA-Z0-9-_]+", "_");
         return limpio.isEmpty() ? "campeonato" : limpio;
     }
 
+    /** Closes the round and advances the championship, or starts the next season once it has ended. */
     void avanzar() {
         Map<String, Object> c = m(E, "campeonato");
         if (b(c, "terminado")) {
             if (b(c, "puedeSiguiente")) {
-                siguienteTorneo(); // liga o torneo corto: la siguiente temporada aplica los ascensos y descensos
+                // League or short tournament: the next season applies promotions and relegations.
+                siguienteTorneo();
                 return;
             }
             ejecutar("archivar", mapa());
@@ -1177,11 +1315,11 @@ public class Aplicacion extends Application {
         }
     }
 
-    /* ---------------------------------------------------------------- dibujo */
-
+    /** Redraws the header, menu and current view from the latest state. */
     void render() {
         if (!b(E, "hay")) {
-            sinCampeonato(); // se terminó, se eliminó o hay que elegir uno
+            // It ended, was deleted or one must be chosen.
+            sinCampeonato();
             return;
         }
         Map<String, Object> c = m(E, "campeonato");
@@ -1189,7 +1327,8 @@ public class Aplicacion extends Application {
         mostrar(btnAvanzar, puedeEditar());
         navegacionSegun(true);
         actualizarSelector();
-        recordarSeguido(s(c, "codigo")); // el Aficionado vuelve a este campeonato la próxima vez que entre
+        // The fan returns to this championship on the next sign-in.
+        recordarSeguido(s(c, "codigo"));
         titulo.setText(s(c, "nombre"));
         stage.setTitle(s(c, "nombre") + " · AlphaSport");
         chipFormato.setText(s(c, "formatoNombre"));
@@ -1202,7 +1341,7 @@ public class Aplicacion extends Application {
         if (terminado) {
             btnAvanzar.getStyleClass().add("dorado");
         }
-        // «Ver campeón» y el dorado de la cabecera solo existen cuando hay campeón.
+        // «Ver campeón» and the gold header only exist once there is a champion.
         btnCampeon.setVisible(terminado);
         btnCampeon.setManaged(terminado);
         if (cabeceraTorneo != null) {
@@ -1216,13 +1355,13 @@ public class Aplicacion extends Application {
         itemSiguiente.setDisable(!b(c, "puedeSiguiente"));
         actualizarMenuArchivo();
         itemSiguiente.setText(s(c, "textoSiguiente").isEmpty() ? "Siguiente torneo corto (Clausura)…" : s(c, "textoSiguiente"));
-        // Sin llaves (formato Liga) el botón «Llaves» desaparece del menú lateral.
+        // Without brackets (league format) the «Llaves» button leaves the sidebar.
         ToggleButton botonLlaves = navegacion.get("llaves");
         if (botonLlaves != null) {
             botonLlaves.setVisible(puedeVer("llaves"));
             botonLlaves.setManaged(puedeVer("llaves"));
         }
-        // «Votaciones (2)»: cuántos partidos puede votar el visitante ahora.
+        // «Votaciones (2)»: how many matches the fan can vote on now.
         ToggleButton botonVotaciones = navegacion.get("votaciones");
         if (botonVotaciones != null) {
             long abiertas = l(E, "partidos").stream().filter(TiempoVotacion::abierta).count();
@@ -1231,22 +1370,32 @@ public class Aplicacion extends Application {
         mostrarVista(vista);
     }
 
-    /** true si el formato del campeonato puede tener llaves (todos menos Liga). */
+    /**
+     * Tells whether the championship format can have brackets (every format except a league).
+     *
+     * @return {@code true} if it has brackets
+     */
     boolean usaLlaves() {
         Map<String, Object> c = m(E, "campeonato");
-        // sin campeonato no hay llaves que mostrar
+        // Without a championship there are no brackets to show.
         return c != null && !Boolean.FALSE.equals(c.get("usaLlaves"));
     }
 
+    /**
+     * Opens a view, falling back to an allowed one when the user may not see it.
+     *
+     * @param nombre view key
+     */
     void mostrarVista(String nombre) {
         if (nombre.equals("llaves") && !usaLlaves()) {
-            nombre = "posiciones"; // sin llaves, la tabla es donde se define el campeón
+            // Without brackets, the table decides the champion.
+            nombre = "posiciones";
         }
         if (!puedeVer(nombre)) {
             nombre = VISTA_INICIAL_VISITANTE;
         }
-        // Sin campeonato elegido las demás vistas tendrían datos viejos: se va a la lista de campeonatos.
-        // Las noticias no dependen de tener uno elegido: se ven las generales.
+        // Without a chosen championship the other views would show stale data, so go to the championship list.
+        // News does not depend on a chosen championship: the general news show.
         if (!b(E, "hay") && !nombre.equals("noticias") && !nombre.equals("perfil")) {
             nombre = "campeonatos";
         }
@@ -1268,14 +1417,19 @@ public class Aplicacion extends Application {
             default -> vistaEquipos();
         };
         contenido.getChildren().setAll(nodo);
-        // La vista entra subiendo y aclarándose, solo al cambiar de sección (no en cada guardado).
+        // The view slides up and fades in only when changing section, not on every save.
         if (!nombre.equals(vistaAnimada)) {
             vistaAnimada = nombre;
             entrada(nodo, 0);
         }
     }
 
-    /** Entrada suave: sube 14 px y aparece, con la curva de la web (ease-out). */
+    /**
+     * Animates a soft entrance: the node rises 14 px and fades in with the web's ease-out curve.
+     *
+     * @param nodo    node to animate
+     * @param retraso delay in milliseconds
+     */
     static void entrada(Node nodo, int retraso) {
         nodo.setOpacity(0);
         nodo.setTranslateY(14);
@@ -1291,7 +1445,7 @@ public class Aplicacion extends Application {
         t.play();
     }
 
-    /* Cada vista abre con su propio panel de vidrio: título, ayuda y filtros adentro. */
+    /* Each view opens with its own glass panel holding the title, help and filters. */
     private VBox seccion(String titulo, String ayuda, Node... derecha) {
         VBox textos = new VBox(4, etiqueta(titulo, "h2"));
         if (ayuda != null) {
@@ -1314,9 +1468,7 @@ public class Aplicacion extends Application {
         return l;
     }
 
-    /* ---------------------------------------------------------------- campeonatos (Organizador y Aficionado) */
-
-    /** Los campeonatos que ve el usuario y, para el Organizador, los que no tienen organizador (consulta «campeonatos»). */
+    /** Queries the championships the user sees and, for an organizer, those without organizer («campeonatos»). */
     private Map<String, Object> consultarCampeonatos() {
         try {
             return api.consultar("campeonatos");
@@ -1325,11 +1477,9 @@ public class Aplicacion extends Application {
         }
     }
 
-    /* ---------------------------------------------------------------- Mi perfil */
-
     /**
-     * «Mi perfil» (Organizador y Aficionado): datos (nombre y correo), verificar el correo y cambiar la
-     * contraseña. La cuenta es la de la sesión: las peticiones no dicen de quién es.
+     * Builds «Mi perfil» for both roles: name and email, email verification and password change. The account is
+     * the session's; requests never say whose it is.
      */
     private Node vistaPerfil() {
         VBox caja = seccion("Mi perfil", "Sus datos de acceso. El nombre de usuario no se puede cambiar.");
@@ -1341,7 +1491,7 @@ public class Aplicacion extends Application {
             return caja;
         }
         boolean verificado = b(p, "correoVerificado");
-        // ---- Mis datos
+        // Personal data.
         TextField nombre = new TextField(s(p, "nombre"));
         TextField correo = new TextField(s(p, "correo"));
         PasswordField claveCorreo = new PasswordField();
@@ -1364,7 +1514,7 @@ public class Aplicacion extends Application {
         VBox datos = bloquePerfil("Mis datos", etiqueta("Usuario: " + s(p, "usuario") + " · " + s(p, "rol"), "sutil"),
                 campoAcceso("Nombre", nombre), new HBox(8, etiqueta("Correo", "campo-titulo"), insignia), correo, estadoCorreo,
                 campoClaveCorreo, errorDatos, guardar);
-        // ---- Verificar correo (solo si falta)
+        // Email verification, only when pending.
         VBox verificar = null;
         if (!verificado) {
             TextField codigo = new TextField();
@@ -1380,7 +1530,7 @@ public class Aplicacion extends Application {
                             : "Pida un código de 6 dígitos. Vence en 15 minutos y tiene 5 intentos.", "sutil"),
                     enviar, campoAcceso("Código", codigo), errorCodigo, comprobar);
         }
-        // ---- Cambiar contraseña
+        // Password change.
         PasswordField actual = new PasswordField(), nueva = new PasswordField(), confirmacion = new PasswordField();
         VBox reglas = listaReglas();
         Label estadoConfirmacion = pistaEstado();
@@ -1423,7 +1573,7 @@ public class Aplicacion extends Application {
         return bloque;
     }
 
-    /** Envía una acción del perfil; si sale bien avisa y vuelve a dibujar el perfil, si no muestra el error en el bloque. */
+    /** Sends a profile action, then reports and redraws the profile, or shows the error in its block. */
     private void accionPerfil(Label error, String ruta, Map<String, Object> datos) {
         try {
             Map<String, Object> r = api.ejecutar(ruta, datos);
@@ -1437,8 +1587,8 @@ public class Aplicacion extends Application {
     }
 
     /**
-     * Una tarjeta por campeonato. Organizador: los suyos (el que gestiona ahora, resaltado) y los que puede tomar;
-     * sin ninguno, una invitación a crear el primero. Aficionado: todos los que están en curso, para elegir cuál seguir.
+     * Builds one card per championship. Organizer: their own (the managed one highlighted) and those they can take,
+     * or an invitation to create the first one. Fan: every active championship, to pick one to follow.
      */
     private Node vistaCampeonatos() {
         Map<String, Object> r = consultarCampeonatos();
@@ -1456,7 +1606,7 @@ public class Aplicacion extends Application {
             }
             return caja;
         }
-        // Lo principal de esta vista es gestionar (la cabecera); crear otro campeonato es secundario.
+        // This view is mainly for managing (the header); creating another championship is secondary.
         Button nuevo = boton("+ Nuevo campeonato");
         nuevo.setOnAction(e -> dialogos.nuevo(false, false));
         VBox caja = seccion("Mis campeonatos", "Cada campeonato tiene sus propios equipos, partidos y resultados. Elija cuál gestionar.", nuevo);
@@ -1513,18 +1663,20 @@ public class Aplicacion extends Application {
             Button gestionar = boton(actual ? "Seguir gestionando" : "Gestionar");
             gestionar.setOnAction(e -> elegirCampeonato(codigo, "equipos"));
             Button terminar = boton("Terminar…", "mini", "fantasma");
-            terminar.setDisable(jugados == 0); // sin partidos jugados no hay nada que guardar en el historial
+            // Without played matches there is nothing to keep in the history.
+            terminar.setDisable(jugados == 0);
             terminar.setOnAction(e -> terminarCampeonato(codigo, nombre, "Terminado".equals(s(x, "estado"))));
             Button eliminar = boton("Eliminar…", "mini", "peligro");
             eliminar.setOnAction(e -> eliminarCampeonato(codigo, nombre));
-            botones.getChildren().addAll(gestionar, espacio(), terminar, eliminar); // las acciones secundarias, juntas a la derecha
+            // Secondary actions grouped on the right.
+            botones.getChildren().addAll(gestionar, espacio(), terminar, eliminar);
             botones.setAlignment(Pos.CENTER_LEFT);
         }
-        // «Registre los equipos y pulse Iniciar…» es una indicación para el Organizador: el Aficionado solo ve que no empezó.
+        // «Registre los equipos y pulse Iniciar…» is for the organizer; the fan only sees that it has not started.
         String fase = !organizador && "Por iniciar".equals(s(x, "estado")) ? "Todavía no empieza." : s(x, "fase");
         VBox tarjeta = new VBox(10, cabecera, chips, etiqueta(fase, "sutil"), barra, avance, botones);
         if (!organizador) {
-            // El Aficionado ve quién organiza cada campeonato (el Organizador ya sabe que son suyos).
+            // The fan sees who organizes each championship; the organizer already knows they are theirs.
             String quien = s(x, "organizador");
             tarjeta.getChildren().add(1, etiqueta("Organiza: " + (quien.isEmpty() ? "sin organizador" : quien), "sutil"));
         }
@@ -1536,13 +1688,14 @@ public class Aplicacion extends Application {
         return tarjeta;
     }
 
-    /** Pasa a gestionar ese campeonato (el Organizador) o a seguirlo (el Aficionado) y abre esa sección. */
+    /** Switches to managing (organizer) or following (fan) the championship and opens the given section. */
     private void elegirCampeonato(String codigo, String irA) {
         Map<String, Object> r = ejecutar("campeonato/elegir", mapa("codigo", codigo));
         if (!b(r, "ok")) {
             dialogos.mensaje("Error", s(r, "error"));
             if ("CAMPEONATO".equals(s(r, "codigo")) && vista.equals("campeonatos")) {
-                mostrarVista("campeonatos"); // ya no está en curso: la lista se actualiza
+                // No longer active: the list refreshes.
+                mostrarVista("campeonatos");
             }
             return;
         }
@@ -1559,7 +1712,7 @@ public class Aplicacion extends Application {
         aviso(s(r, "mensaje"));
     }
 
-    /** Termina un campeonato: pasa al historial y deja de estar en curso; los demás siguen igual. */
+    /** Ends a championship: it moves to the history and stops being active; the others stay as they are. */
     private void terminarCampeonato(String codigo, String nombre, boolean conCampeon) {
         if (!dialogos.confirmar("Terminar campeonato", "«" + nombre + "» pasará al historial con sus resultados ("
                 + (conCampeon ? "con su campeón" : "como «sin terminar»") + ") y dejará de estar en curso. Sus otros campeonatos siguen igual. ¿Terminarlo?",
@@ -1575,7 +1728,7 @@ public class Aplicacion extends Application {
         aviso(s(r, "mensaje"));
     }
 
-    /** Elimina un campeonato sin guardarlo en el historial (se elige y se cancela, como desde el menú Archivo). */
+    /** Deletes a championship without archiving it (chosen and cancelled, as from the File menu). */
     private void eliminarCampeonato(String codigo, String nombre) {
         if (!dialogos.confirmar("Eliminar campeonato", "Se descartará «" + nombre + "» por completo (equipos, partidos y resultados) "
                 + "y no quedará en el historial. Esta acción no se puede deshacer. ¿Eliminarlo?", "Sí, eliminarlo")) {
@@ -1598,8 +1751,8 @@ public class Aplicacion extends Application {
     }
 
     /**
-     * El selector de la cabecera para cambiar de campeonato sin volver a la lista: el Organizador entre los suyos y
-     * el Aficionado entre todos los que están en curso. Solo aparece si hay más de uno.
+     * Updates the header selector that switches championship without going back to the list: the organizer among
+     * theirs and the fan among all active ones. It only shows when there is more than one.
      */
     private void actualizarSelector() {
         if (!b(E, "hay")) {
@@ -1625,7 +1778,8 @@ public class Aplicacion extends Application {
         TextField nombre = new TextField();
         nombre.setPromptText("Nombre del equipo");
         nombre.setPrefWidth(240);
-        nombre.setMinWidth(200); // que el texto de ayuda no se corte cuando falta espacio
+        // The help text is not cut when space is short.
+        nombre.setMinWidth(200);
         nombre.setDisable(iniciado);
         Button agregar = boton("Agregar");
         agregar.setDisable(iniciado);
@@ -1643,7 +1797,8 @@ public class Aplicacion extends Application {
         Button completo = boton("+ Con plantilla", "fantasma");
         completo.setDisable(iniciado);
         completo.setOnAction(e -> dialogos.equipo(null));
-        soloAdmin(nombre, agregar, completo); // sin «Datos de prueba»: equipos inventados confundían al usuario
+        // No «Datos de prueba» here: invented teams confused users.
+        soloAdmin(nombre, agregar, completo);
         VBox caja = seccion("Equipos", !puedeEditar() ? "Equipos inscritos, con su director técnico y plantilla."
                 : iniciado
                 ? "El campeonato ya inició: puede editar nombre, DT y jugadores, pero no agregar equipos nuevos."
@@ -1659,7 +1814,7 @@ public class Aplicacion extends Application {
             return caja;
         }
         if (!s(c, "resumenMovimientos").isEmpty()) {
-            // Constancia del paso de temporada: quien subio y quien bajo.
+            // Record of the season change: who went up and who went down.
             caja.getChildren().add(etiqueta("Ascensos y descensos de «" + s(l(c, "movimientos").get(0), "temporadaAnterior") + "»: "
                     + s(c, "resumenMovimientos"), "sutil"));
         }
@@ -1672,7 +1827,7 @@ public class Aplicacion extends Application {
             caja.getChildren().add(grid);
             return caja;
         }
-        // Liga con divisiones: un bloque por división (Liga A, Liga B...).
+        // League with divisions: one block per division (Liga A, Liga B...).
         for (Map<String, Object> d : divisiones) {
             List<Map<String, Object>> deDivision = equipos.stream().filter(e -> n(e, "division") == n(d, "indice")).toList();
             HBox titulo = new HBox(10, etiqueta(s(d, "nombre"), "h3"),
@@ -1690,7 +1845,7 @@ public class Aplicacion extends Application {
         return caja;
     }
 
-    /** Barra de divisiones (administrador, formato Liga): ver, agregar y quitar divisiones antes de iniciar. */
+    /** Builds the divisions bar (organizer, league format) to view, add and remove divisions before starting. */
     private Node barraDivisiones(Map<String, Object> c) {
         List<Map<String, Object>> divisiones = l(c, "divisiones");
         boolean bloqueada = b(c, "iniciado");
@@ -1708,7 +1863,8 @@ public class Aplicacion extends Application {
         HBox chips = new HBox(6);
         for (Map<String, Object> d : divisiones) {
             Label chip = etiqueta(s(d, "nombre") + " · " + n(d, "equipos"), "chip");
-            chip.setMinWidth(Region.USE_PREF_SIZE); // la ayuda larga no la aplasta letra por letra
+            // Long help text does not squash it letter by letter.
+            chip.setMinWidth(Region.USE_PREF_SIZE);
             chips.getChildren().add(chip);
         }
         Button agregar = boton("+ Agregar división", "mini");
@@ -1732,9 +1888,17 @@ public class Aplicacion extends Application {
         aviso(s(r, "mensaje").isEmpty() ? "Equipo movido de división." : s(r, "mensaje"));
     }
 
+    /**
+     * Draws a team's crest: the uploaded image or, without one, a crest with its initials.
+     *
+     * @param e      team as JSON
+     * @param tamano size in pixels
+     * @return the crest
+     */
     static StackPane escudo(Map<String, Object> e, double tamano) {
         if (Fotos.escudo(s(e, "escudo"), tamano) instanceof StackPane imagen) {
-            return imagen; // el escudo subido; si no hay (o no se pudo leer), el de iniciales
+            // The uploaded crest; without one (or if unreadable), the initials crest.
+            return imagen;
         }
         String nombre = s(e, "nombre");
         Region forma = new Region();
@@ -1749,12 +1913,12 @@ public class Aplicacion extends Application {
         return s;
     }
 
-    /** Boton principal con el campeonato terminado: en una liga o torneo corto sigue la temporada siguiente. */
+    /** Labels the main button once the championship ended: a league or short tournament continues next season. */
     private static String textoTerminado(Map<String, Object> c) {
         return b(c, "puedeSiguiente") ? "Iniciar la siguiente temporada" : "Terminar e iniciar otro";
     }
 
-    /** Ascenso o descenso con el que el equipo empezo esta temporada (null si no tuvo). */
+    /** Finds the promotion or relegation the team started this season with, or null if it had none. */
     private Map<String, Object> movimientoDe(Map<String, Object> e) {
         return l(m(E, "campeonato"), "movimientos").stream().filter(x -> n(x, "equipo") == n(e, "id")).findFirst().orElse(null);
     }
@@ -1784,7 +1948,7 @@ public class Aplicacion extends Application {
         Button editar = boton("Editar", "mini");
         editar.setOnAction(ev -> dialogos.equipo(e));
         HBox botones = new HBox(8, espacio(), editar);
-        // Antes de iniciar, el administrador mueve el equipo a otra división.
+        // Before starting, the organizer moves the team to another division.
         List<Map<String, Object>> divisiones = l(m(E, "campeonato"), "divisiones");
         if (divisiones.size() > 1 && !iniciado && !b(e, "retirado")) {
             ComboBox<String> division = combo(divisiones.stream().map(d -> s(d, "nombre")).toList(), n(e, "division"),
@@ -1799,13 +1963,13 @@ public class Aplicacion extends Application {
         }
         StackPane escudoTarjeta = escudo(e, 54);
         if (puedeEditar() && !b(e, "retirado")) {
-            // Sin botón extra: se toca el escudo para subirlo, cambiarlo o eliminarlo.
+            // No extra button: the crest is clicked to upload, change or delete it.
             Fotos.tocable(escudoTarjeta, s(e, "escudo").isEmpty() ? "Subir el escudo de " + s(e, "nombre")
                     : "Cambiar o eliminar el escudo de " + s(e, "nombre"), () -> tocarEscudo(escudoTarjeta, e, null));
         }
         HBox fila = new HBox(14, escudoTarjeta, datos);
         fila.setAlignment(Pos.CENTER_LEFT);
-        // Los botones siempre al fondo: así quedan alineados entre tarjetas aunque el texto ocupe una o dos líneas.
+        // Buttons always at the bottom, aligned across cards whether the text takes one or two lines.
         Region empuje = new Region();
         VBox.setVgrow(empuje, Priority.ALWAYS);
         VBox tarjeta = new VBox(10, fila, empuje, botones);
@@ -1819,8 +1983,11 @@ public class Aplicacion extends Application {
     }
 
     /**
-     * Cambia o elimina el escudo guardado de un equipo (tocándolo en su tarjeta o en un partido).
-     * {@code despues} se ejecuta si se guardó (por ejemplo, para redibujar el detalle del partido).
+     * Changes or deletes a team's stored crest, clicked on its card or in a match.
+     *
+     * @param ancla   clicked node
+     * @param e       team as JSON
+     * @param despues runs after a successful save (for example, to redraw the match detail), or {@code null}
      */
     void tocarEscudo(Node ancla, Map<String, Object> e, Runnable despues) {
         Fotos.tocar(ancla, !s(e, "escudo").isEmpty(), true,
@@ -1828,7 +1995,14 @@ public class Aplicacion extends Application {
                 error -> dialogos.mensaje("Escudo", error));
     }
 
-    /** Cambia o elimina la foto guardada de un jugador (tocándola en la alineación). */
+    /**
+     * Changes or deletes a player's stored photo, clicked in the line-up.
+     *
+     * @param ancla    clicked node
+     * @param idEquipo team id
+     * @param j        player as JSON
+     * @param despues  runs after a successful save, or {@code null}
+     */
     void tocarFotoJugador(Node ancla, int idEquipo, Map<String, Object> j, Runnable despues) {
         Fotos.tocar(ancla, !s(j, "foto").isEmpty(), false,
                 imagen -> cambiarImagen("jugador/foto", mapa("equipo", idEquipo, "jugador", n(j, "id"), "imagen", imagen), "Foto del jugador", despues),
@@ -1870,11 +2044,18 @@ public class Aplicacion extends Application {
         return c;
     }
 
+    /**
+     * Describes where a match belongs: phase, group or division, and round.
+     *
+     * @param p match as JSON
+     * @return the context text
+     */
     String contexto(Map<String, Object> p) {
         List<String> partes = new ArrayList<>();
         partes.add(s(l(E, "fases").get(n(p, "fase")), "nombre"));
         if (!s(p, "grupo").isEmpty()) {
-            partes.add(s(p, "grupoNombre").isEmpty() ? "Grupo " + s(p, "grupo") : s(p, "grupoNombre")); // «Liga B» en divisiones
+            // «Liga B» in divisions.
+            partes.add(s(p, "grupoNombre").isEmpty() ? "Grupo " + s(p, "grupo") : s(p, "grupoNombre"));
         }
         if (!s(p, "nombreRonda").isEmpty()) {
             partes.add(s(p, "nombreRonda"));
@@ -1903,7 +2084,7 @@ public class Aplicacion extends Application {
             filtroEquipo = i == 0 ? -1 : n(equipos.get(i - 1), "id");
             mostrarVista("partidos");
         });
-        // Filtros comunes (fase y equipo) y filtro de estado (solo donde hay partidos de todos los estados).
+        // Common filters (phase and team) and a state filter (only where matches of every state appear).
         java.util.function.Predicate<Map<String, Object>> faseYEquipo = p -> (filtroFase < 0 || n(p, "fase") == filtroFase)
                 && (filtroEquipo < 0 || n(p, "local") == filtroEquipo || n(p, "visitante") == filtroEquipo);
         java.util.function.Predicate<Map<String, Object>> porEstado = p -> {
@@ -1923,14 +2104,14 @@ public class Aplicacion extends Application {
                     iniciado ? "No hay partidos con estos filtros." : "Todavía no hay partidos: el calendario aparece cuando el organizador inicie el campeonato."));
             return caja;
         }
-        // Administrador: dos pasos separados, como en Noticias. Primero la previa (antes del pitazo), después el resultado.
+        // Organizer: two separate steps, as in Noticias. First the pre-match (before kick-off), then the result.
         VBox caja = seccion("Gestionar partidos", "Prepare cada partido en la «Previa» y, cuando se juegue, cargue lo ocurrido en «Registrar resultados».",
                 cFase, cEquipo);
         List<Map<String, Object>> porJugar = todos.stream().filter(p -> !b(p, "jugado")).filter(faseYEquipo).toList();
         List<Map<String, Object>> resultados = todos.stream().filter(faseYEquipo.and(porEstado)).toList();
         VBox panelPrevia = panelPestana("Partidos del fixture que todavía no se juegan. Defina fecha, hora, sede, formación y XI titular de cada equipo.");
         if (iniciado && !b(m(E, "campeonato"), "terminado")) {
-            // Cronograma automático: fecha, hora y cancha para todos los pendientes de una vez (crítica 18).
+            // Automatic schedule: date, time and venue for every pending match at once (review item 18).
             Button programar = boton("Programar fechas", "primario", "mini");
             programar.setOnAction(e -> dialogos.programarFechas());
             panelPrevia.getChildren().add(programar);
@@ -1954,14 +2135,14 @@ public class Aplicacion extends Application {
         return caja;
     }
 
-    /** [REQ-07] Solo visitante: califica a los jugadores de los partidos con la votación abierta. */
+    /** [REQ-07] Builds the fan-only view to rate players of matches with an open vote. */
     private Node vistaVotaciones() {
         VBox caja = seccion("Votaciones", "Califique del 1 al 10 a los jugadores de los partidos terminados antes de que cierre la votación.");
         caja.getChildren().add(votaciones.dibujar());
         return caja;
     }
 
-    /** Panel de una pestaña con su explicación corta arriba. */
+    /** Builds a tab panel with its short explanation on top. */
     private static VBox panelPestana(String ayuda) {
         VBox panel = new VBox(14);
         panel.getStyleClass().add("detalle-panel");
@@ -1971,7 +2152,7 @@ public class Aplicacion extends Application {
         return panel;
     }
 
-    /** Tarjetas de partidos agrupadas por fase / fecha. {@code previa}: cada tarjeta muestra cómo va su previa. */
+    /** Builds match cards grouped by phase and round; with {@code previa} each card shows its pre-match progress. */
     private Node bloquesPartidos(List<Map<String, Object>> partidos, boolean previa, String vacia) {
         if (partidos.isEmpty()) {
             return vacio(vacia);
@@ -1980,7 +2161,7 @@ public class Aplicacion extends Application {
         partidos.forEach(p -> bloques.computeIfAbsent(contexto(p), k -> new ArrayList<>()).add(p));
         VBox caja = new VBox(12);
         bloques.forEach((tituloBloque, lista) -> {
-            // Un panel por ronda: barra con el título y los partidos en filas separadas por una línea fina.
+            // One panel per round: a title bar and the matches in rows split by a thin line.
             Label barra = etiqueta(tituloBloque.toUpperCase(), "titulo-bloque");
             barra.setMaxWidth(Double.MAX_VALUE);
             VBox filas = new VBox();
@@ -1998,7 +2179,7 @@ public class Aplicacion extends Application {
         return caja;
     }
 
-    /** Fichas de la previa: formación y XI de cada equipo («4-4-2 · XI 11/11» o «XI 3/11»). */
+    /** Builds the pre-match chips: each team's formation and eleven («4-4-2 · XI 11/11» or «XI 3/11»). */
     private VBox fichasPrevia(Map<String, Object> p) {
         HBox fichas = new HBox(6);
         fichas.setAlignment(Pos.CENTER);
@@ -2013,7 +2194,8 @@ public class Aplicacion extends Application {
             String formacion = s(p, lado[2]).isEmpty() ? "Sin formación" : s(p, lado[2]);
             Label ficha = etiqueta(formacion + " · XI " + elegidos + "/" + necesarios, "etiqueta",
                     listo ? "etiqueta-jugado" : "etiqueta-pendiente");
-            ficha.setMinWidth(Region.USE_PREF_SIZE); // en una sola línea
+            // On a single line.
+            ficha.setMinWidth(Region.USE_PREF_SIZE);
             fichas.getChildren().add(ficha);
         }
         VBox caja = new VBox(4, fichas, etiqueta(todoListo ? "Previa lista" : "Previa incompleta", "sutil", "pequeno"));
@@ -2021,6 +2203,12 @@ public class Aplicacion extends Application {
         return caja;
     }
 
+    /**
+     * Builds the colored label of a match state.
+     *
+     * @param estado state key, such as {@code JUGADO}
+     * @return the label
+     */
     static Label etiquetaEstado(String estado) {
         String texto = switch (estado) {
             case "JUGADO" -> "Jugado";
@@ -2032,11 +2220,22 @@ public class Aplicacion extends Application {
         return etiqueta(texto, "etiqueta", "etiqueta-" + estado.toLowerCase());
     }
 
+    /**
+     * Tells whether a match has a score to show: played or being played.
+     *
+     * @param p match as JSON
+     * @return {@code true} if it has a score
+     */
     static boolean conMarcador(Map<String, Object> p) {
         return b(p, "jugado") || s(p, "estado").equals("EN_JUEGO");
     }
 
-    /** Resumen corto: «2 cambios · 3 amarillas · 1 roja». */
+    /**
+     * Summarizes a match's incidents as «2 cambios · 3 amarillas · 1 roja».
+     *
+     * @param p match as JSON
+     * @return the summary, or {@code ""} if there are none
+     */
     static String incidencias(Map<String, Object> p) {
         long rojas = l(p, "tarjetas").stream().filter(t -> s(t, "tipo").equals("ROJA")).count();
         long amarillas = l(p, "tarjetas").size() - rojas;
@@ -2069,7 +2268,7 @@ public class Aplicacion extends Application {
         filaLocal.setAlignment(Pos.CENTER_LEFT);
         filaVisitante.setAlignment(Pos.CENTER_LEFT);
         VBox equipos = new VBox(4, filaLocal, filaVisitante);
-        // La fecha solo se muestra si está definida: no repetir «Por definir» en cada partido.
+        // The date shows only when set, so «Por definir» is not repeated on every match.
         String fecha = s(p, "fecha").matches("\\d{4}-\\d{2}-\\d{2}") ? Datos.fecha(p) : "";
         VBox meta = new VBox(4);
         if (!fecha.isEmpty()) {
@@ -2079,7 +2278,7 @@ public class Aplicacion extends Application {
         meta.setAlignment(Pos.CENTER_LEFT);
         meta.setMinWidth(150);
         meta.setPrefWidth(150);
-        // Marcador apilado: los goles de cada equipo a la altura de su nombre.
+        // Stacked score: each team's goals level with its name.
         VBox marcador = new VBox(4);
         if (jugado) {
             Label gl = etiqueta(String.valueOf(n(p, "gl")), "cifras"), gv = etiqueta(String.valueOf(n(p, "gv")), "cifras");
@@ -2129,7 +2328,7 @@ public class Aplicacion extends Application {
         return tarjeta;
     }
 
-    /** Escudo pequeño junto al nombre del equipo en la fila del partido (su imagen o las iniciales). */
+    /** Builds the small crest beside the team name in a match row (its image or the initials). */
     private Node escudoFila(int id, String nombre) {
         Map<String, Object> e = equipoPorId(id);
         StackPane escudo = escudo(e != null ? e : mapa("id", id, "nombre", nombre), 16);
@@ -2138,8 +2337,10 @@ public class Aplicacion extends Application {
     }
 
     /**
-     * Lo que le falta a la previa de un partido: XI completo y formación de cada equipo, fecha y hora, y sede.
-     * Lista vacía = previa completa.
+     * Lists what a match's pre-match is missing: each team's full eleven and formation, date and time, and venue.
+     *
+     * @param p match as JSON
+     * @return the missing items, empty when the pre-match is complete
      */
     List<String> faltantesPrevia(Map<String, Object> p) {
         List<String> falta = new ArrayList<>();
@@ -2166,24 +2367,28 @@ public class Aplicacion extends Application {
         return falta;
     }
 
-    /** Nada de la previa: ni XI, ni formación, ni fecha. */
+    /** Tells whether nothing of the pre-match is set: no eleven, formation or date. */
     private static boolean previaVacia(Map<String, Object> p) {
         return Datos.lista(p, "titularesLocal").isEmpty() && Datos.lista(p, "titularesVisitante").isEmpty()
                 && s(p, "formacionLocal").isEmpty() && s(p, "formacionVisitante").isEmpty()
                 && !s(p, "fecha").matches("\\d{4}-\\d{2}-\\d{2}");
     }
 
-    /** «a, b y c» */
+    /**
+     * Joins items as «a, b y c».
+     *
+     * @param partes items to join
+     * @return the joined text
+     */
     static String enumerar(List<String> partes) {
         return partes.size() <= 1 ? String.join("", partes)
                 : String.join(", ", partes.subList(0, partes.size() - 1)) + " y " + partes.get(partes.size() - 1);
     }
 
     /**
-     * «Registrar resultados» de un partido que todavía no tiene marcador y cuya previa no está completa:
-     * se advierte antes de abrir el editor. «Ir a registrar previa» lleva a la pestaña Previa con ese
-     * partido abierto; «Continuar de todas formas» abre el resultado (goles y tarjetas usan la plantilla
-     * completa del equipo). Cerrar la advertencia no abre nada.
+     * Opens «Registrar resultados» for a match. Without a score and with an incomplete pre-match it warns first:
+     * «Ir a registrar previa» goes to the Previa tab with that match open; «Continuar de todas formas» opens the
+     * result, where goals and cards use the team's whole squad. Closing the warning opens nothing.
      */
     private void abrirResultado(Map<String, Object> p) {
         List<String> falta = conMarcador(p) ? List.of() : faltantesPrevia(p);
@@ -2198,7 +2403,8 @@ public class Aplicacion extends Application {
                 return;
             }
             if (eleccion.equals("si")) {
-                pestanaPartidos = "previa";   // la vista vuelve a dibujarse ya en la pestaña Previa
+                // The view redraws already on the Previa tab.
+                pestanaPartidos = "previa";
                 mostrarVista("partidos");
                 dialogos.partido(p, true);
                 return;
@@ -2207,7 +2413,7 @@ public class Aplicacion extends Application {
         dialogos.partido(p, false);
     }
 
-    /** Administrador: editor de la previa o del resultado (según la pestaña). Visitante: detalle del partido. */
+    /** Opens the pre-match or result editor for the organizer (by tab), or the match detail for a fan. */
     private void abrirPartido(Map<String, Object> p, boolean previa) {
         if (puedeEditar() && !previa) {
             abrirResultado(p);
@@ -2218,6 +2424,13 @@ public class Aplicacion extends Application {
         }
     }
 
+    /**
+     * Builds a read-only table from JSON rows.
+     *
+     * @param filas    rows as JSON
+     * @param columnas pairs of column title and row key
+     * @return the table
+     */
     static TableView<Map<String, Object>> tabla(List<Map<String, Object>> filas, String[][] columnas) {
         TableView<Map<String, Object>> t = new TableView<>(FXCollections.observableArrayList(filas));
         for (String[] col : columnas) {
@@ -2254,7 +2467,8 @@ public class Aplicacion extends Application {
         Map<String, Object> t = tablas.get(Math.max(0, tablaElegida));
         int directos = n(t, "directos");
         int repechaje = n(t, "repechaje");
-        int descenso = n(t, "descenso");       // liga con divisiones: los últimos bajan
+        // League with divisions: the last ones go down.
+        int descenso = n(t, "descenso");
         int totalFilas = l(t, "filas").size();
         TableView<Map<String, Object>> tabla = tabla(l(t, "filas"), COLUMNAS_TABLA);
         tabla.setRowFactory(tv -> new TableRow<>() {
@@ -2267,7 +2481,7 @@ public class Aplicacion extends Application {
                     if (descenso > 0 && i >= totalFilas - descenso) {
                         getStyleClass().add("desciende");
                     }
-                    // El líder queda bajo un foco dorado en cuanto se juega algún partido.
+                    // The leader sits under a gold spotlight once any match is played.
                     if (i == 0 && n(fila, "pj") > 0) {
                         getStyleClass().add("lider");
                     }
@@ -2385,8 +2599,8 @@ public class Aplicacion extends Application {
             v.getChildren().add(etiqueta((sinAutor == 1 ? "1 gol del marcador todavía no tiene" : sinAutor + " goles del marcador todavía no tienen")
                     + " autor registrado" + (puedeEditar() ? ": regístrelos en el editor del partido." : "."), "sutil", "pequeno"));
         }
-        // Registro para auditar (solo administrador): cada gol con su partido; al tocarlo se abre el editor.
-        // El visitante no lo necesita: los goles de cada partido los ve en el detalle, pestaña «Resumen».
+        // Audit log (organizer only): each goal with its match; clicking it opens the editor.
+        // Fans do not need it: they see each match's goals in the detail, «Resumen» tab.
         if (!puedeEditar()) {
             return v;
         }
@@ -2437,7 +2651,7 @@ public class Aplicacion extends Application {
         tabla.setPlaceholder(etiqueta("Todavía no hay partidos jugados.", "sutil"));
         v.getChildren().addAll(tabla, etiqueta("Amarilla = 1 punto, roja = 3. Gana el que tenga menos puntos por partido.", "sutil", "pequeno"));
 
-        // Tarjetas y sanciones acumuladas (también para auditar: al tocar una se abre su partido).
+        // Cards and accumulated suspensions, also for auditing: clicking one opens its match.
         Map<String, Object> sanciones = m(E, "sanciones");
         String[] filtros = {"todas", "rojas", "pendientes"};
         ComboBox<String> filtro = combo(List.of("Todas las tarjetas", "Solo rojas", "Suspensiones vigentes"),
@@ -2465,14 +2679,15 @@ public class Aplicacion extends Application {
         return v;
     }
 
-    /** Al tocar una fila con «idPartido» se abre ese partido: editor (administrador) o detalle (visitante). */
+    /** Opens the match of a clicked row with «idPartido»: editor for the organizer, detail for a fan. */
     private void abrirAlTocar(TableView<Map<String, Object>> tabla) {
         tabla.setRowFactory(tv -> {
             TableRow<Map<String, Object>> fila = new TableRow<>();
             fila.setOnMouseClicked(e -> {
                 if (!fila.isEmpty() && fila.getItem() != null) {
                     l(E, "partidos").stream().filter(p -> n(p, "id") == n(fila.getItem(), "idPartido")).findFirst()
-                            .ifPresent(p -> abrirPartido(p, !conMarcador(p))); // jugado: su resultado; sin jugar: su previa
+                            // Played: its result; unplayed: its pre-match.
+                            .ifPresent(p -> abrirPartido(p, !conMarcador(p)));
                 }
             });
             fila.getStyleClass().add("fila-clicable");
@@ -2480,11 +2695,9 @@ public class Aplicacion extends Application {
         });
     }
 
-    /* ---------------------------------------------------------------- noticias */
-
     /**
-     * Noticias. Administrador: crea, edita y elimina noticias y modera las
-     * propuestas de los visitantes. Visitante: lee, comenta y propone noticias (quedan pendientes).
+     * Builds the news view. Organizer: creates, edits and deletes news and moderates fan proposals. Fan: reads,
+     * comments and proposes news, which stay pending.
      */
     private Node vistaNoticias() {
         Map<String, Object> datos;
@@ -2503,7 +2716,7 @@ public class Aplicacion extends Application {
                         + "todos los que siguen este campeonato. Las de otro campeonato se ven al elegirlo en «Campeonatos activos».", nueva);
         List<Map<String, Object>> publicadas = l(datos, "publicadas");
         if (!admin) {
-            // Visitante: solo el feed público (aprobado = true).
+            // Fan: only the public feed (approved = true).
             if (publicadas.isEmpty()) {
                 caja.getChildren().add(vacio("Todavía no hay noticias publicadas. ¡Proponga la primera!"));
             }
@@ -2512,10 +2725,11 @@ public class Aplicacion extends Application {
             }
             return caja;
         }
-        // Administrador: dos pestañas separadas para no mezclar lo que espera moderación con lo publicado.
+        // Organizer: two separate tabs so pending moderation never mixes with published news.
         List<Map<String, Object>> pendientes = l(datos, "pendientes");
         if (pestanaNoticias == null) {
-            pestanaNoticias = pendientes.isEmpty() ? "publicadas" : "pendientes"; // al entrar: lo que necesita atención
+            // On entry: whatever needs attention.
+            pestanaNoticias = pendientes.isEmpty() ? "publicadas" : "pendientes";
         }
         javafx.scene.control.Tab tabPendientes = new javafx.scene.control.Tab("Pendientes por aprobar (" + pendientes.size() + ")",
                 listaNoticias(pendientes, true, "Aportes enviados por los visitantes. Nadie los ve hasta que usted los apruebe.",
@@ -2536,7 +2750,7 @@ public class Aplicacion extends Application {
         return caja;
     }
 
-    /** Contenido de una pestaña de noticias del administrador: explicación corta y las tarjetas (o un aviso si está vacía). */
+    /** Builds an organizer news tab: short explanation and the cards, or a notice when empty. */
     private Node listaNoticias(List<Map<String, Object>> noticias, boolean pendientes, String ayuda, String vacia) {
         VBox lista = new VBox(14);
         lista.getStyleClass().add("detalle-panel");
@@ -2552,7 +2766,12 @@ public class Aplicacion extends Application {
         return lista;
     }
 
-    /** Foto de una noticia (se pide al API: respeta los permisos y sirve con cualquier repositorio). Null si no hay. */
+    /**
+     * Loads a news photo through the API, which honors permissions and works with any repository.
+     *
+     * @param nombre image name
+     * @return the image, or {@code null} if there is none
+     */
     javafx.scene.image.Image fotoNoticia(String nombre) {
         if (nombre == null || nombre.isEmpty()) {
             return null;
@@ -2567,24 +2786,29 @@ public class Aplicacion extends Application {
     }
 
     /**
-     * Foto con esquinas redondeadas a un tamaño FIJO calculado una sola vez con las medidas de la imagen.
+     * Builds a photo with rounded corners at a fixed size, computed once from the image dimensions.
+     * <p>
+     * The clip must not be bound to {@code boundsInLocal}: a node's bounds already include its clip, so both would
+     * recompute each other until a {@code StackOverflowError} froze the window. There is no binding here.
      *
-     * Antes el alto del recorte estaba enlazado (bind) a vista.boundsInLocal; pero los límites de un nodo
-     * ya incluyen su recorte, así que recorte y límites se recalculaban el uno al otro sin fin
-     * (computeLocalBounds -> Rectangle.getHeight -> DoublePropertyBase.computeValue) hasta un
-     * StackOverflowError en cada dibujo: la ventana quedaba congelada. Aquí no hay ningún enlace.
+     * @param foto        image
+     * @param anchoMaximo maximum width
+     * @param altoMaximo  maximum height
+     * @return the clipped image view
      */
     static javafx.scene.image.ImageView fotoRedondeada(javafx.scene.image.Image foto, double anchoMaximo, double altoMaximo) {
         double ancho = foto.getWidth() > 0 ? foto.getWidth() : anchoMaximo;
         double alto = foto.getHeight() > 0 ? foto.getHeight() : altoMaximo;
-        double escala = Math.min(anchoMaximo / ancho, altoMaximo / alto);   // cabe en el recuadro sin deformarse
+        // Fits the box without distortion.
+        double escala = Math.min(anchoMaximo / ancho, altoMaximo / alto);
         double w = Math.round(ancho * escala), h = Math.round(alto * escala);
         javafx.scene.image.ImageView vista = new javafx.scene.image.ImageView(foto);
         vista.setFitWidth(w);
         vista.setFitHeight(h);
         vista.setPreserveRatio(true);
         vista.setSmooth(true);
-        javafx.scene.shape.Rectangle recorte = new javafx.scene.shape.Rectangle(w, h); // medidas fijas: sin bind
+        // Fixed size, no binding.
+        javafx.scene.shape.Rectangle recorte = new javafx.scene.shape.Rectangle(w, h);
         recorte.setArcWidth(24);
         recorte.setArcHeight(24);
         vista.setClip(recorte);
@@ -2652,7 +2876,7 @@ public class Aplicacion extends Application {
         return tarjeta;
     }
 
-    /** Comentarios de una noticia publicada y el formulario para comentar (con filtro anti-obscenidades en el servicio). */
+    /** Builds a published news item's comments and the comment form; the service filters obscene words. */
     private Node comentarios(Map<String, Object> nt) {
         List<Map<String, Object>> lista = l(nt, "comentarios");
         VBox caja = new VBox(8, etiqueta("Comentarios (" + lista.size() + ")", "jugador-texto", "titulo-alineacion"));
@@ -2694,6 +2918,12 @@ public class Aplicacion extends Application {
         return caja;
     }
 
+    /**
+     * Runs a news action and reports its result.
+     *
+     * @param ruta   route path
+     * @param cuerpo JSON body
+     */
     void accionNoticia(String ruta, Map<String, Object> cuerpo) {
         Map<String, Object> r = ejecutar(ruta, cuerpo);
         if (b(r, "ok")) {
@@ -2739,6 +2969,12 @@ public class Aplicacion extends Application {
         return caja;
     }
 
+    /**
+     * Returns the description of a tiebreaker from the catalog.
+     *
+     * @param clave tiebreaker key
+     * @return the description, or the key if unknown
+     */
     String nombreCriterio(String clave) {
         for (Map<String, Object> c : l(catalogo, "criterios")) {
             if (s(c, "clave").equals(clave)) {
@@ -2748,6 +2984,12 @@ public class Aplicacion extends Application {
         return clave;
     }
 
+    /**
+     * Finds a team of the current state by id.
+     *
+     * @param id team id
+     * @return the team as JSON, or {@code null} if not found
+     */
     Map<String, Object> equipoPorId(int id) {
         return l(E, "equipos").stream().filter(e -> n(e, "id") == id).findFirst().orElse(null);
     }

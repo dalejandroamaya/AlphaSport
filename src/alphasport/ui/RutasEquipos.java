@@ -14,11 +14,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Rutas de equipos y plantillas: crear, editar, quitar, fotos, escudos, divisiones y datos de prueba. */
+/**
+ * Team and squad routes: create, edit and remove teams, photos, crests, divisions and test data, through
+ * {@link EquiposService}.
+ */
 final class RutasEquipos implements ModuloRutas {
 
     private final EquiposService equipos;
 
+    /**
+     * Creates the module.
+     *
+     * @param equipos team service of the championship
+     */
     RutasEquipos(EquiposService equipos) {
         this.equipos = equipos;
     }
@@ -52,7 +60,8 @@ final class RutasEquipos implements ModuloRutas {
             Jugador jugador = new Jugador(texto(j, "nombre").trim(), texto(j, "documento").trim(),
                     entero(j.get("dorsal")), texto(j, "posicion"));
             jugador.setId(j.get("id") == null ? 0 : entero(j.get("id")));
-            jugador.setFoto(texto(j, "foto")); // foto nueva (data URL), la que tenia o ""
+            // A new photo as a data URL, the stored name, or "" for none.
+            jugador.setFoto(texto(j, "foto"));
             jugadores.add(jugador);
         }
         Object id = cuerpo.get("id");

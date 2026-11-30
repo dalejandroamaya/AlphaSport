@@ -9,10 +9,17 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Genera el historial del campeonato en texto plano para descargarlo.
+ * Builds the plain-text history report of a championship for download, using the standings computed by
+ * {@link MotorCampeonato}.
  */
 public class ReporteService {
 
+    /**
+     * Builds the history report.
+     *
+     * @param motor engine of the championship to report
+     * @return the report text
+     */
     public String historial(MotorCampeonato motor) {
         Campeonato c = motor.getCampeonato();
         StringBuilder sb = new StringBuilder();

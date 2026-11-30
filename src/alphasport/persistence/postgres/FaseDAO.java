@@ -10,20 +10,45 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tablas fases, fase_participantes, fase_grupos y fase_cuadro.
+ * Data access for the phase tables: {@code fases}, {@code fase_participantes}, {@code fase_grupos} and
+ * {@code fase_cuadro}. Teams are stored by database id and read back by their number in the championship.
  */
 final class FaseDAO {
 
-    /** Indice de la fase -> id. */
+    /**
+     * Maps each phase index of a tournament to its database id.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @return phase index to phase id
+     * @throws SQLException if the query fails
+     */
     Map<Integer, Integer> ids(Connection con, int idTorneo) throws SQLException {
         return Sql.mapa(con, "SELECT indice, id FROM fases WHERE torneo_id = ?", idTorneo);
     }
 
-    /** Borra las fases desde ese indice (las que se deshicieron). */
+    /**
+     * Deletes the phases from the given index onwards, used when phases are undone.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @param indice   first phase index to delete
+     * @throws SQLException if the statement fails
+     */
     void eliminarDesde(Connection con, int idTorneo, int indice) throws SQLException {
         Sql.cambiar(con, "DELETE FROM fases WHERE torneo_id = ? AND indice >= ?", idTorneo, indice);
     }
 
+    /**
+     * Inserts or updates a phase and rewrites its participants, groups and bracket.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @param indice   phase index
+     * @param f        phase to store
+     * @param equipos  team number to database id
+     * @throws SQLException if a statement fails
+     */
     void guardar(Connection con, int idTorneo, int indice, Fase f, Map<Integer, Integer> equipos) throws SQLException {
         int id = Sql.insertar(con, """
                 INSERT INTO fases (torneo_id, indice, nombre, tipo, paso_inicio, ida_y_vuelta, final_unica, ventaja_deportiva,
@@ -50,12 +75,21 @@ final class FaseDAO {
             }
         }
         orden = 0;
-        for (int equipo : f.getCuadro()) { // LIBRE (pasa directo) se guarda sin equipo
+        // A bye (Fase.LIBRE) is stored without a team.
+        for (int equipo : f.getCuadro()) {
             Sql.cambiar(con, "INSERT INTO fase_cuadro (fase_id, orden, equipo_id) VALUES (?, ?, ?)", id, orden++,
                     equipo == Fase.LIBRE ? null : equipos.get(equipo));
         }
     }
 
+    /**
+     * Reads the phases of a tournament with their participants, groups and bracket.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @return the phases in index order
+     * @throws SQLException if a query fails
+     */
     List<Fase> listar(Connection con, int idTorneo) throws SQLException {
         Map<Integer, Fase> porId = new HashMap<>();
         List<Fase> fases = Sql.listar(con, "SELECT * FROM fases WHERE torneo_id = ? ORDER BY indice", rs -> {

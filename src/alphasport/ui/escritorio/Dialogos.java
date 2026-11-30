@@ -63,21 +63,26 @@ import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
 /**
- * Ventanas emergentes de la version de escritorio.
+ * Pop-up windows of the desktop version, opened by {@link Aplicacion}: messages and confirmations, the
+ * championship, team, match and news editors, scheduling, the user guide, the champion celebration, the match
+ * detail and the history. They talk to the API through the application.
  */
 class Dialogos {
 
     private final Aplicacion app;
 
+    /**
+     * Creates the dialogs of an application.
+     *
+     * @param app desktop application
+     */
     Dialogos(Aplicacion app) {
         this.app = app;
     }
 
-    /* ---------------------------------------------------------------- base */
-
     /*
-     * Ventana suave: sin el marco de Windows, con esquinas redondeadas, sombra, borde de luz y entrada animada.
-     * Se arrastra desde cualquier zona libre y se cierra con Esc.
+     * Soft window: no Windows frame, rounded corners, shadow, light border and animated entrance. It can be dragged
+     * from any free area and closes with Esc.
      */
     private Stage ventana(String titulo, Node contenido, double ancho) {
         return ventana(titulo, contenido, ancho, "dialogo");
@@ -102,7 +107,7 @@ class Dialogos {
         Scene escena = new Scene(raiz, ancho + 48, -1);
         escena.setFill(Color.TRANSPARENT);
         escena.getStylesheets().add(app.hojaEstilos());
-        // Alto según el ancho real: así los textos largos (que se parten en varias líneas) no dejan los botones fuera.
+        // Height from the real width, so long wrapped texts never push the buttons out.
         raiz.applyCss();
         desplazable.setPrefViewportHeight(contenido.prefHeight(ancho - 4));
         escena.setOnKeyPressed(e -> {
@@ -115,9 +120,8 @@ class Dialogos {
         raiz.setOnMouseDragged(e -> { v.setX(e.getScreenX() - origen[0]); v.setY(e.getScreenY() - origen[1]); });
         v.setScene(escena);
         v.getIcons().add(Aplicacion.imagen("logo.png"));
-        // Nunca más alto que la pantalla: si el contenido no cabe (por ejemplo la cancha del detalle del partido),
-        // se desplaza dentro de la ventana. Antes la ventana medía más que la pantalla, «Cerrar» quedaba fuera
-        // y, como la ventana es modal, el programa parecía congelado.
+        // Never taller than the screen: content that does not fit (such as the match detail pitch) scrolls inside.
+        // A taller modal window would hide «Cerrar» and the program would look frozen.
         double altoPantalla = javafx.stage.Screen.getPrimary().getVisualBounds().getHeight();
         double maximoVisor = Math.max(240, altoPantalla - 48 - 2 * 24 - 40);
         desplazable.setPrefViewportHeight(Math.min(desplazable.getPrefViewportHeight(), maximoVisor));
@@ -141,7 +145,12 @@ class Dialogos {
         return v;
     }
 
-    /** Trofeo dibujado con trazos SVG y degradado dorado (JavaFX no carga archivos SVG). */
+    /**
+     * Draws a trophy with SVG paths and a gold gradient, since JavaFX does not load SVG files.
+     *
+     * @param escala scale factor
+     * @return the trophy
+     */
     static Group trofeo(double escala) {
         Paint oro = new LinearGradient(0, 0, 1, 1, true, CycleMethod.NO_CYCLE,
                 new Stop(0, Color.web("#fff0b8")), new Stop(.35, Color.web("#f6c453")), new Stop(.75, Color.web("#d9a02a")), new Stop(1, Color.web("#9c6a0c")));
@@ -197,6 +206,12 @@ class Dialogos {
         return h;
     }
 
+    /**
+     * Shows a message and waits until it is accepted.
+     *
+     * @param titulo window title
+     * @param texto  message
+     */
     void mensaje(String titulo, String texto) {
         Button aceptar = boton("Aceptar", "primario");
         aceptar.setDefaultButton(true);
@@ -205,11 +220,27 @@ class Dialogos {
         v.showAndWait();
     }
 
+    /**
+     * Asks for confirmation with a «Cancelar» secondary button.
+     *
+     * @param titulo  window title
+     * @param texto   question
+     * @param textoSi main button text
+     * @return {@code true} if the main button was chosen
+     */
     boolean confirmar(String titulo, String texto, String textoSi) {
         return confirmar(titulo, texto, textoSi, "Cancelar");
     }
 
-    /** Pregunta con el texto de los dos botones; true si se eligió el principal. */
+    /**
+     * Asks a question with custom texts for both buttons.
+     *
+     * @param titulo  window title
+     * @param texto   question
+     * @param textoSi main button text
+     * @param textoNo secondary button text
+     * @return {@code true} if the main button was chosen
+     */
     boolean confirmar(String titulo, String texto, String textoSi, String textoNo) {
         boolean[] respuesta = {false};
         Button no = boton(textoNo, "fantasma");
@@ -226,8 +257,14 @@ class Dialogos {
     }
 
     /**
-     * Advertencia con dos caminos. Devuelve {@code "si"} (botón principal), {@code "no"} (botón
-     * secundario) o {@code null} si se cerró sin elegir (Esc o la X).
+     * Shows a warning with two ways forward.
+     *
+     * @param titulo  window title
+     * @param texto   warning
+     * @param textoNo secondary button text
+     * @param textoSi main button text
+     * @return {@code "si"} for the main button, {@code "no"} for the secondary one, or {@code null} if closed
+     *         without choosing (Esc or the X)
      */
     String elegir(String titulo, String texto, String textoNo, String textoSi) {
         String[] respuesta = {null};
@@ -252,6 +289,14 @@ class Dialogos {
         return respuesta[0];
     }
 
+    /**
+     * Asks for a line of text.
+     *
+     * @param titulo  window title
+     * @param texto   prompt
+     * @param inicial initial value
+     * @return the text, or {@code null} if cancelled
+     */
     String pedirTexto(String titulo, String texto, String inicial) {
         String[] respuesta = {null};
         TextField entrada = new TextField(inicial);
@@ -268,13 +313,14 @@ class Dialogos {
         return respuesta[0];
     }
 
+    /** Shows the champion celebration: trophy, name and figures, and each division's champion in a league with divisions. */
     void verCampeon() {
         Map<String, Object> f = m(app.E, "campeonFicha");
         if (f == null) {
             mensaje("Campeón", "El campeonato aún no termina.\n" + s(m(app.E, "campeonato"), "estado"));
             return;
         }
-        // Coronación: trofeo bajo tres focos dorados, el nombre del campeón y sus cifras en tableros.
+        // Crowning: trophy under three gold spotlights, the champion's name and figures on boards.
         Group copa = trofeo(1.1);
         StackPane escena = new StackPane(rayosDorados(), copa);
         escena.setPrefHeight(190);
@@ -296,7 +342,7 @@ class Dialogos {
         cerrar.setDefaultButton(true);
         HBox botones = new HBox(10, tabla, cerrar);
         botones.setAlignment(Pos.CENTER);
-        // Liga con divisiones: el campeón de cada división por separado (Liga A, Liga B, Liga C...).
+        // League with divisions: each division's champion separately (Liga A, Liga B, Liga C...).
         List<Map<String, Object>> porDivision = l(app.E, "campeonesDivision");
         VBox divisiones = new VBox(6);
         if (porDivision.size() > 1) {
@@ -318,7 +364,8 @@ class Dialogos {
         }
         VBox cuerpo = new VBox(6, escena, nombre, torneo, dt, new Region(), cifras, new Region(), botones);
         if (!divisiones.getChildren().isEmpty()) {
-            cuerpo.getChildren().add(7, divisiones); // antes de los botones
+            // Before the buttons.
+            cuerpo.getChildren().add(7, divisiones);
         }
         cuerpo.setAlignment(Pos.CENTER);
         cuerpo.setPadding(new Insets(28, 26, 24, 26));
@@ -340,7 +387,7 @@ class Dialogos {
         recorte.setArcWidth(56);
         recorte.setArcHeight(56);
         panel.setClip(recorte);
-        // El trofeo se alza y los focos de la ventana principal se vuelven dorados mientras dura la celebración.
+        // The trophy rises and the main window's spotlights turn gold while the celebration lasts.
         copa.setTranslateY(36);
         copa.setOpacity(0);
         TranslateTransition alzar = new TranslateTransition(Duration.millis(1100), copa);
@@ -416,7 +463,7 @@ class Dialogos {
         return s;
     }
 
-    /** Casilla de goles del marcador LED: solo admite 0 a 99 y puede quedar vacía. */
+    /** Builds a goal box of the LED scoreboard: it accepts only 0 to 99 and may stay empty. */
     private static TextField gol(String valor, String nombreAccesible) {
         TextField t = new TextField(valor);
         t.setTextFormatter(new TextFormatter<String>(cambio -> cambio.getControlNewText().matches("\\d{0,2}") ? cambio : null));
@@ -426,22 +473,36 @@ class Dialogos {
         return t;
     }
 
-    /* ---------------------------------------------------------------- criterios */
-
+    /** Editor of the tiebreaker order of a championship, used by the new-championship dialog. */
     static class EditorCriterios extends VBox {
 
         private final Aplicacion app;
         private final List<String> lista = new ArrayList<>();
 
+        /**
+         * Creates an empty editor.
+         *
+         * @param app desktop application
+         */
         EditorCriterios(Aplicacion app) {
             super(8);
             this.app = app;
         }
 
+        /**
+         * Returns the tiebreakers in their current order.
+         *
+         * @return a copy of the tiebreaker keys
+         */
         List<String> obtener() {
             return new ArrayList<>(lista);
         }
 
+        /**
+         * Replaces the tiebreakers and redraws the editor.
+         *
+         * @param criterios tiebreaker keys in order
+         */
         void poner(List<String> criterios) {
             lista.clear();
             lista.addAll(criterios);
@@ -501,8 +562,12 @@ class Dialogos {
         }
     }
 
-    /* ---------------------------------------------------------------- nuevo / cambiar formato */
-
+    /**
+     * Opens the dialog to create a championship or change its format.
+     *
+     * @param obligatorio whether the user must create one (it cannot be skipped)
+     * @param cambiar     whether the format of the current championship is being changed
+     */
     void nuevo(boolean obligatorio, boolean cambiar) {
         Map<String, Object> cfg = m(app.catalogo, "configuracion");
         Map<String, Object> actual = m(app.E, "campeonato");
@@ -520,7 +585,7 @@ class Dialogos {
         Spinner<Integer> rondas = numero(1, 20, n(cfg, "rondasSuizo"));
         Spinner<Integer> directos = numero(0, 32, n(cfg, "directosSuizo"));
         Spinner<Integer> repechaje = numero(0, 32, n(cfg, "repechajeSuizo"));
-        // Liga con divisiones (Liga A, B...). Al cambiar el formato de una liga se conservan sus divisiones.
+        // League with divisions (Liga A, B...). Changing a league's format keeps its divisions.
         boolean eraLiga = cambiar && b(actual, "esLiga");
         Spinner<Integer> divisiones = numero(1, 6, eraLiga ? Math.max(1, l(actual, "divisiones").size()) : Math.max(1, n(cfg, "divisiones")));
         Spinner<Integer> ascensos = numero(0, 10, eraLiga ? n(actual, "ascensos") : n(cfg, "ascensos"));
@@ -636,7 +701,8 @@ class Dialogos {
             }
             v.close();
             app.mostrarVista("equipos");
-            if (!cambiar && !s(r, "mensaje").isEmpty()) { // con los mismos equipos de una liga terminada: ascensos y descensos
+            // Same teams as a finished league: promotions and relegations.
+            if (!cambiar && !s(r, "mensaje").isEmpty()) {
                 mensaje("Ascensos y descensos", "Se creó el campeonato. Se aplicaron los ascensos y descensos de la temporada anterior.\n\n" + s(r, "mensaje"));
                 return;
             }
@@ -645,7 +711,7 @@ class Dialogos {
                         : "Campeonato creado con los mismos equipos.");
                 return;
             }
-            // Se pregunta qué sigue en vez de llevarlo directo a la gestión del campeonato.
+            // Asks what comes next instead of going straight to championship management.
             if (confirmar("Campeonato creado", "«" + s(m(app.E, "campeonato"), "nombre") + "» quedó creado. ¿Quiere registrar los equipos ahora?",
                     "Registrar equipos", "Más tarde")) {
                 equipo(null);
@@ -657,8 +723,8 @@ class Dialogos {
     }
 
     /**
-     * Cronograma automático: desde qué fecha, qué días y a qué horas se juega, y en qué canchas (vacío = el estadio
-     * del local). El servicio reparte los partidos pendientes (ver alphasport.service.Cronograma).
+     * Opens the automatic schedule: start date, days, times and venues (empty = the home stadium). The service
+     * spreads the pending matches; see {@link alphasport.service.Cronograma}.
      */
     void programarFechas() {
         Map<String, Object> c = m(app.E, "campeonato");
@@ -670,7 +736,8 @@ class Dialogos {
             @Override
             public void updateItem(java.time.LocalDate d, boolean vacio) {
                 super.updateItem(d, vacio);
-                setDisable(vacio || d.isBefore(desde)); // no se programa en el pasado
+                // Nothing is scheduled in the past.
+                setDisable(vacio || d.isBefore(desde));
             }
         });
         TextField horas = new TextField("15:00, 17:00");
@@ -718,11 +785,15 @@ class Dialogos {
         v.showAndWait();
     }
 
-    /** Pasos de la guía de uso (los mismos que en la web). */
+    // User guide steps, the same as on the web.
     private static final String[][] GUIA_ORGANIZADOR = new String[][]{{"Cree su campeonato", "En «Mis campeonatos», pulse «+ Nuevo campeonato». Escoja el formato (liga, copa, grupos…) y las reglas."}, {"Registre los equipos", "En «Equipos», pulse «+ Con plantilla». Cada equipo necesita al menos 11 jugadores, cada uno con su documento (solo números)."}, {"Inicie el campeonato", "Pulse «Iniciar campeonato»: el programa arma el fixture solo."}, {"Programe las fechas", "En «Gestionar partidos», pulse «Programar fechas»: diga desde cuándo, qué días, a qué horas y en qué canchas, y se reparten todos los partidos."}, {"Prepare cada partido (opcional)", "En la pestaña «Previa» puede ajustar fecha, hora y sede, y elegir la formación y el XI titular."}, {"Cargue los resultados", "En «Registrar resultados» toque el partido y escriba el marcador, los goles, las tarjetas y los cambios. Con «Carga rápida» escribe varios marcadores seguidos."}, {"Avance de ronda", "Cuando se jueguen todos los partidos de la fase, pulse «Cerrar ronda y avanzar». Al final, el programa corona al campeón."}, {"Noticias", "Publique noticias y apruebe las que proponen los aficionados. Las ven todas las personas que siguen su campeonato."}};
     private static final String[][] GUIA_AFICIONADO = new String[][]{{"Elija un campeonato", "En «Campeonatos activos», pulse «Entrar» en el que quiere seguir. Puede cambiar cuando quiera."}, {"Su inicio", "En «Inicio» ve los partidos de hoy, los próximos, los últimos resultados y el líder."}, {"Partidos y posiciones", "Toque cualquier partido para ver la previa, el cara a cara, la racha y las alineaciones. En «Posiciones» está la tabla."}, {"Califique a los jugadores", "Cuando termina un partido, en «Votaciones» puede ponerle nota a cada jugador."}, {"Noticias", "Lea y comente las noticias del campeonato, o proponga una: el organizador la revisa antes de publicarla."}, {"Mi perfil", "Toque su nombre, debajo del logo, para cambiar su nombre, correo o contraseña."}};
 
-    /** Guía de uso del rol de la sesión (crítica 7: «no vi una guía que me enseñara a manejarlo»). */
+    /**
+     * Shows the user guide for the session's role (review item 7: «no vi una guía que me enseñara a manejarlo»).
+     *
+     * @param organizador whether to show the organizer's steps instead of the fan's
+     */
     void guia(boolean organizador) {
         VBox pasos = new VBox(12);
         String[][] lista = organizador ? GUIA_ORGANIZADOR : GUIA_AFICIONADO;
@@ -744,8 +815,11 @@ class Dialogos {
         v.showAndWait();
     }
 
-    /* ---------------------------------------------------------------- equipo */
-
+    /**
+     * Opens the team editor: name, stadium, crest, head coach and squad with photos.
+     *
+     * @param equipo team as JSON, or {@code null} for a new team
+     */
     void equipo(Map<String, Object> equipo) {
         TextField nombre = new TextField(s(equipo, "nombre"));
         TextField estadio = new TextField(s(equipo, "estadio"));
@@ -758,7 +832,8 @@ class Dialogos {
             jugadores.add(new LinkedHashMap<>(j));
         }
         Spinner<Integer> dorsal = numero(1, 99, 1);
-        dorsal.setMinWidth(84); // que el número se lea entero junto al botón «Foto»
+        // The number stays fully readable next to the «Foto» button.
+        dorsal.setMinWidth(84);
         TextField jgNombre = new TextField();
         TextField jgDocumento = new TextField();
         ComboBox<String> posicion = comboPosiciones();
@@ -767,7 +842,7 @@ class Dialogos {
         Label errDt = error();
         VBox lista = new VBox(6);
         Runnable[] dibujar = new Runnable[1];
-        // Jugador de la lista que se está corrigiendo en el formulario de arriba (null = se agrega uno nuevo).
+        // Player from the list being corrected in the form above (null = a new one is added).
         @SuppressWarnings("unchecked")
         Map<String, Object>[] enEdicion = new Map[1];
         Button agregar = boton("Agregar");
@@ -775,8 +850,9 @@ class Dialogos {
         cancelarEdicion.setVisible(false);
         cancelarEdicion.setManaged(false);
 
-        // ---- Escudo: se sube con su botón y, una vez puesto, se toca para cambiarlo o eliminarlo.
-        String[] escudo = {s(equipo, "escudo")};       // nombre guardado, data URL recién elegida o "" (sin escudo)
+        // Crest: uploaded with its button and, once set, clicked to change or delete it.
+        // Holds the stored name, a newly chosen data URL or "" (no crest).
+        String[] escudo = {s(equipo, "escudo")};
         StackPane cajaEscudo = new StackPane();
         Button subirEscudo = boton("Subir escudo", "mini");
         Runnable dibujarEscudo = () -> {
@@ -800,12 +876,13 @@ class Dialogos {
         });
         nombre.textProperty().addListener((o, a, b) -> {
             if (escudo[0].isEmpty()) {
-                dibujarEscudo.run(); // las iniciales siguen al nombre mientras no haya escudo
+                // The initials follow the name while there is no crest.
+                dibujarEscudo.run();
             }
         });
         dibujarEscudo.run();
 
-        // ---- Foto tipo cédula del jugador que se va a agregar.
+        // ID-style photo of the player about to be added.
         String[] fotoNueva = {""};
         Button jgFoto = boton("Foto", "mini", "fantasma", "foto-boton");
         Runnable dibujarFotoNueva = () -> {
@@ -826,7 +903,8 @@ class Dialogos {
             dorsal.getValueFactory().setValue(d);
         };
         dibujar[0] = () -> {
-            jugadores.sort(Datos.POR_LINEA); // Porteria, Defensa, Mediocampo, Ataque
+            // Goalkeeper, defense, midfield, attack.
+            jugadores.sort(Datos.POR_LINEA);
             lista.getChildren().clear();
             if (jugadores.isEmpty()) {
                 lista.getChildren().add(etiqueta("Sin jugadores todavía.", "sutil"));
@@ -847,7 +925,7 @@ class Dialogos {
                     dibujar[0].run();
                     siguienteDorsal.run();
                 });
-                // Corregir un jugador sin quitarlo y volver a escribirlo (crítica: no había dónde editar).
+                // Correct a player without removing and retyping it (review: there was nowhere to edit).
                 Button editar = boton("Editar", "mini", "fantasma");
                 editar.setOnAction(e -> {
                     enEdicion[0] = j;
@@ -864,7 +942,7 @@ class Dialogos {
                     jgNombre.requestFocus();
                     jgNombre.selectAll();
                 });
-                // La foto de cada jugador de la lista también se toca para subirla, cambiarla o eliminarla.
+                // Each listed player's photo can also be clicked to upload, change or delete it.
                 StackPane foto = Fotos.cedula(s(j, "foto"), 30);
                 Fotos.tocable(foto, "Foto de " + s(j, "nombre") + (s(j, "foto").isEmpty() ? ": subir" : ": cambiar o eliminar"),
                         () -> Fotos.tocar(foto, !s(j, "foto").isEmpty(), false, imagen -> {
@@ -878,7 +956,7 @@ class Dialogos {
                 lista.getChildren().add(fila);
             }
         };
-        // Documento y dorsal se revisan mientras se escribe (críticas 14 y 15), con el mensaje junto al formulario.
+        // Document and number are checked while typing (review items 14 and 15), with the message by the form.
         java.util.function.Supplier<String> revisar = () -> {
             int d = dorsal.getValue();
             if (jugadores.stream().anyMatch(j -> j != enEdicion[0] && n(j, "dorsal") == d)) {
@@ -936,7 +1014,8 @@ class Dialogos {
             Map<String, Object> datos = mapa("nombre", jgNombre.getText().trim(), "documento", alphasport.service.ReglasPlantilla.soloDigitos(jgDocumento.getText()),
                     "dorsal", d, "posicion", posicion.getValue(), "foto", fotoNueva[0]);
             if (enEdicion[0] != null) {
-                enEdicion[0].putAll(datos); // conserva su id, tarjetas y goles
+                // Keeps its id, cards and goals.
+                enEdicion[0].putAll(datos);
                 enEdicion[0] = null;
                 agregar.setText("Agregar");
                 cancelarEdicion.setVisible(false);
@@ -994,7 +1073,7 @@ class Dialogos {
                 app.aviso("Equipo guardado.");
                 return;
             }
-            // Equipo nuevo: se pregunta si sigue registrando equipos (y cuántos jugadores le faltan para iniciar).
+            // New team: asks whether to keep registering teams (and how many players are still missing to start).
             int cuantos = jugadores.size(), minimo = alphasport.service.ReglasPlantilla.MINIMO_JUGADORES;
             String falta = cuantos < minimo ? "\nLe faltan " + (minimo - cuantos) + " jugadores para poder iniciar el campeonato." : "";
             if (confirmar("Equipo guardado", "«" + nombre.getText().trim() + "» quedó registrado con " + (cuantos == 1 ? "1 jugador" : cuantos + " jugadores")
@@ -1005,12 +1084,12 @@ class Dialogos {
         v.showAndWait();
     }
 
-    /** Encabezado de grupo dentro de la lista de posiciones (no se puede elegir). */
+    // Marks a group header in the positions list; it cannot be chosen.
     private static final String GRUPO = "\u0000";
 
     /**
-     * Lista de posiciones agrupada por línea (Portería, Defensa, Mediocampo,
-     * Ataque). Los encabezados se ven distintos y no se pueden escoger.
+     * Builds the positions list grouped by line (goalkeeper, defense, midfield, attack); the headers look
+     * different and cannot be chosen.
      */
     private ComboBox<String> comboPosiciones() {
         List<String> items = new ArrayList<>();
@@ -1043,7 +1122,7 @@ class Dialogos {
                 setText(vacia || item == null ? null : item.replace(GRUPO, ""));
             }
         });
-        // Si se llega a escoger un encabezado (con el teclado), pasa a la primera posición del grupo.
+        // If a header gets chosen with the keyboard, it moves to the group's first position.
         combo.getSelectionModel().selectedIndexProperty().addListener((o, antes, ahora) -> {
             int i = ahora.intValue();
             if (i >= 0 && items.get(i).startsWith(GRUPO) && i + 1 < items.size()) {
@@ -1059,27 +1138,28 @@ class Dialogos {
         return jugadores.stream().anyMatch(j -> n(j, "dorsal") == dorsal);
     }
 
-    /* ---------------------------------------------------------------- partido */
-
     /**
-     * Editor del partido en dos modos, uno por pestaña de «Gestionar partidos»:
+     * Opens the match editor in one of two modes, one per «Gestionar partidos» tab:
      * <ul>
-     * <li>{@code previa = true} — «Previa del partido»: fecha, hora, sede, formación y XI titular
-     * (todo lo que se decide ANTES del pitazo).</li>
-     * <li>{@code previa = false} — «Registrar resultados»: marcador o W.O., goles con asistencia,
-     * tarjetas y cambios. El XI guardado en la previa ya viene cargado para los cambios.</li>
+     * <li>{@code previa = true}, «Previa del partido»: date, time, venue, formation and starting eleven, everything
+     * decided before kick-off.</li>
+     * <li>{@code previa = false}, «Registrar resultados»: score or walkover, goals with assists, cards and
+     * substitutions; the eleven saved in the pre-match is already loaded for substitutions.</li>
      * </ul>
-     * Los dos modos envían el partido completo con la misma acción {@code partido}: lo que no se
-     * muestra se reenvía tal como estaba, así ninguno borra lo que guardó el otro.
+     * Both modes send the whole match with the same {@code partido} action: what is not shown is resent as it was,
+     * so neither erases what the other saved.
+     *
+     * @param p      match as JSON
+     * @param previa whether to open the pre-match mode
      */
     void partido(Map<String, Object> p, boolean previa) {
-        // Un partido sin jugar abre con el marcador vacío: así nunca se guarda un 0:0 que no ocurrió.
+        // An unplayed match opens with an empty score, so a 0:0 that never happened is never saved.
         boolean yaJugado = b(p, "jugado");
-        // Un partido «En juego» conserva el marcador que lleva.
+        // A match «En juego» keeps its current score.
         boolean conMarcador = Aplicacion.conMarcador(p);
         TextField gl = gol(conMarcador ? String.valueOf(n(p, "gl")) : "", "Goles " + s(p, "localNombre"));
         TextField gv = gol(conMarcador ? String.valueOf(n(p, "gv")) : "", "Goles " + s(p, "visitanteNombre"));
-        // Cada modo ofrece solo los estados que le corresponden.
+        // Each mode offers only its own states.
         boolean enJuegoAhora = s(p, "estado").equals("EN_JUEGO");
         String[] claves = !previa ? new String[] {"JUGADO", "EN_JUEGO"}
                 : enJuegoAhora ? new String[] {"EN_JUEGO"} : new String[] {"PENDIENTE", "APLAZADO", "SUSPENDIDO"};
@@ -1107,7 +1187,7 @@ class Dialogos {
             tarjetas.add(new LinkedHashMap<>(t));
         }
         int[] idsEquipos = {n(p, "local"), n(p, "visitante")};
-        // ---- XI inicial (se elige en la «Previa del partido»): id del equipo -> ids de los titulares
+        // Starting eleven, chosen in «Previa del partido»: team id -> starter ids.
         Map<Integer, java.util.Set<Integer>> titulares = new LinkedHashMap<>();
         titulares.put(idsEquipos[0], new java.util.LinkedHashSet<>());
         titulares.put(idsEquipos[1], new java.util.LinkedHashSet<>());
@@ -1115,7 +1195,7 @@ class Dialogos {
         Datos.lista(p, "titularesVisitante").forEach(o -> titulares.get(idsEquipos[1]).add(((Number) o).intValue()));
         java.util.function.Function<Integer, List<Map<String, Object>>> plantillaDe = idEq -> l(app.equipoPorId(idEq), "jugadores").stream()
                 .filter(j -> n(j, "id") > 0).sorted(Datos.POR_LINEA).toList();
-        // Para goles y tarjetas: primero los titulares de la previa (marcados), después los suplentes.
+        // For goals and cards: the pre-match starters first (marked), then the substitutes.
         java.util.function.Function<Integer, List<Map<String, Object>>> convocadosDe = idEq -> plantillaDe.apply(idEq).stream()
                 .sorted(Comparator.comparingInt(j -> titulares.get(idEq).contains(n(j, "id")) ? 0 : 1)).toList();
         java.util.function.BiFunction<Integer, Map<String, Object>, String> textoConvocado = (idEq, j) ->
@@ -1158,7 +1238,8 @@ class Dialogos {
                 quitar.setOnAction(e -> {
                     tarjetas.remove(t);
                     dibujarTarjetas[0].run();
-                    listaTarjetas.requestFocus(); // el botón se borró: el foco se queda aquí y no salta al marcador
+                    // The button was removed: focus stays here and does not jump to the score.
+                    listaTarjetas.requestFocus();
                 });
                 HBox fila = new HBox(10, texto, quitar);
                 fila.setAlignment(Pos.CENTER_LEFT);
@@ -1210,7 +1291,7 @@ class Dialogos {
                         .map(x -> s(x, "nombre") + " (" + s(x, "equipoNombre") + ")").toList()), suspendidos.isEmpty() ? "sutil" : "advertencia");
         VBox grupoTarjetas = grupo("Tarjetas por jugador", filaTarjeta, listaTarjetas, avisoSuspendidos);
 
-        // ---- cambios: en el minuto indicado sale un jugador y entra otro del mismo equipo
+        // Substitutions: at the given minute one player leaves and another of the same team comes in.
         List<Map<String, Object>> cambios = new ArrayList<>();
         for (Map<String, Object> x : l(p, "cambios")) {
             cambios.add(new LinkedHashMap<>(x));
@@ -1227,12 +1308,11 @@ class Dialogos {
         List<Map<String, Object>> puedenEntrar = new ArrayList<>();
         Runnable[] llenarCambio = new Runnable[1];
 
-        // 11 titulares, o toda la plantilla si tiene menos de 11.
+        // 11 starters, or the whole squad if it has fewer than 11.
         java.util.function.IntUnaryOperator necesarios = idEq -> Math.min(ReglasPartido.TITULARES, plantillaDe.apply(idEq).size());
         java.util.function.IntPredicate xiListo = idEq -> titulares.get(idEq).size() == necesarios.applyAsInt(idEq) && !titulares.get(idEq).isEmpty();
-        // El XI se construye UNA sola vez. Al marcar un jugador solo se actualizan los controles que ya
-        // existen (antes se borraba y se volvía a crear toda la lista: la casilla con el foco desaparecía,
-        // JavaFX pasaba el foco al primer campo de la ventana —el marcador— y la ventana saltaba hasta él).
+        // The eleven is built only once; ticking a player only updates existing controls. Rebuilding the list
+        // would drop the focused box, JavaFX would move focus to the first field (the score) and the window jumps.
         HBox columnasXI = new HBox(14);
         Runnable[] dibujarXI = new Runnable[1];
         List<Runnable> actualizacionesXI = new ArrayList<>();
@@ -1273,7 +1353,7 @@ class Dialogos {
                 cajas.put(id, caja);
                 lista.getChildren().add(caja);
             }
-            // Pone cada control en su estado actual sin crear ni quitar nodos (el foco y el desplazamiento se conservan).
+            // Sets each control to its current state without adding or removing nodes, keeping focus and scroll.
             actualizacionesXI.add(() -> {
                 boolean completo = elegidos.size() == faltan;
                 java.util.Set<Integer> usados = new java.util.HashSet<>();
@@ -1286,8 +1366,9 @@ class Dialogos {
                 cajas.forEach((id, caja) -> {
                     boolean marcado = elegidos.contains(id);
                     boolean suspendido = l(p, "suspendidos").stream().anyMatch(x -> n(x, "jugador") == id);
-                    caja.setSelected(marcado); // por código: no dispara setOnAction
-                    // No se desmarca a un titular que ya salió en un cambio, ni se marcan más de los necesarios.
+                    // Set in code, so it does not fire setOnAction.
+                    caja.setSelected(marcado);
+                    // A starter already substituted cannot be unticked, and no more than needed can be ticked.
                     caja.setDisable(marcado ? usados.contains(id) : completo || suspendido);
                     caja.getStyleClass().remove("titular");
                     if (marcado) {
@@ -1321,7 +1402,7 @@ class Dialogos {
         ayudaXI.setWrapText(true);
         VBox grupoXI = grupo("XI inicial", ayudaXI, columnasXI);
 
-        // ---- Formacion tactica de cada entrenador (se puede elegir antes de jugar el partido)
+        // Each coach's tactical formation, which can be chosen before the match.
         List<String> formaciones = new ArrayList<>(List.of(SIN_FORMACION));
         Datos.lista(app.catalogo, "formaciones").forEach(f -> formaciones.add(String.valueOf(f)));
         ComboBox<String> formLocal = new ComboBox<>(FXCollections.observableArrayList(formaciones));
@@ -1331,10 +1412,10 @@ class Dialogos {
         VBox grupoFormacion = grupo("Formación táctica",
                 new HBox(14, campo(s(p, "localNombre"), formLocal), campo(s(p, "visitanteNombre"), formVisitante)));
 
-        // ---- [REQ-07] Cuánto dura la votación del público (se puede decidir en la previa o con el resultado)
+        // [REQ-07] Public vote duration, set in the pre-match or with the result.
         EditorVotacion votacion = new EditorVotacion(app, p);
 
-        // ---- Goles por jugador: autor, minuto y asistencia (opcional). Alimentan goleadores y asistencias.
+        // Goals per player: scorer, minute and optional assist; they feed the scorer and assist tables.
         List<Map<String, Object>> goles = new ArrayList<>();
         for (Map<String, Object> g : l(p, "goles")) {
             goles.add(new LinkedHashMap<>(g));
@@ -1351,7 +1432,8 @@ class Dialogos {
         Runnable llenarGol = () -> {
             int iEq = Math.max(0, glEquipo.getSelectionModel().getSelectedIndex());
             boolean contra = glEnContra.isSelected();
-            int idAutor = idsEquipos[contra ? 1 - iEq : iEq]; // un autogol lo marca un jugador del rival
+            // An own goal is scored by a rival player.
+            int idAutor = idsEquipos[contra ? 1 - iEq : iEq];
             autores.clear();
             autores.addAll(convocadosDe.apply(idAutor));
             asistentes.clear();
@@ -1389,7 +1471,8 @@ class Dialogos {
                 quitar.setOnAction(e -> {
                     goles.remove(g);
                     dibujarGoles[0].run();
-                    listaGoles.requestFocus(); // el botón se borró: el foco se queda aquí y no salta al marcador
+                    // The button was removed: focus stays here and does not jump to the score.
+                    listaGoles.requestFocus();
                 });
                 HBox fila = new HBox(10, Aplicacion.icono(Aplicacion.ICONO_DADO, "icono-mini", "icono-gol"), texto, quitar);
                 fila.setAlignment(Pos.CENTER_LEFT);
@@ -1447,7 +1530,7 @@ class Dialogos {
             int saleAntes = cbSale.getSelectionModel().getSelectedIndex() >= 0 && cbSale.getSelectionModel().getSelectedIndex() < puedenSalir.size()
                     ? n(puedenSalir.get(cbSale.getSelectionModel().getSelectedIndex()), "id") : -1;
             puedenSalir.clear();
-            // Sale: quien está en la cancha (titulares que no han salido y suplentes que ya entraron).
+            // Leaving: whoever is on the pitch (starters not yet off and substitutes already on).
             plantilla.stream().filter(j -> listo && (xi.contains(n(j, "id")) || entraron.contains(n(j, "id"))) && !salieron.contains(n(j, "id")))
                     .forEach(puedenSalir::add);
             cbSale.setItems(FXCollections.observableArrayList(puedenSalir.isEmpty() ? List.of(vacio)
@@ -1460,7 +1543,7 @@ class Dialogos {
             }
             cbSale.getSelectionModel().select(iSale);
             puedenEntrar.clear();
-            // Entra: solo suplentes que todavía no han entrado.
+            // Coming in: only substitutes not yet on.
             plantilla.stream().filter(j -> listo && !xi.contains(n(j, "id")) && !entraron.contains(n(j, "id")) && !salieron.contains(n(j, "id")))
                     .forEach(puedenEntrar::add);
             cbEntra.setItems(FXCollections.observableArrayList(puedenEntrar.isEmpty() ? List.of(vacio)
@@ -1496,7 +1579,8 @@ class Dialogos {
                     dibujarCambios[0].run();
                     dibujarXI[0].run();
                     llenarCambio[0].run();
-                    listaCambios.requestFocus(); // el botón se borró: el foco se queda aquí y no salta al marcador
+                    // The button was removed: focus stays here and does not jump to the score.
+                    listaCambios.requestFocus();
                 });
                 HBox fila = new HBox(10, textos, quitar);
                 fila.setAlignment(Pos.CENTER_LEFT);
@@ -1555,7 +1639,7 @@ class Dialogos {
             gv.setDisable(!(jugado || enJuego));
             guardar.setText(previa ? "Guardar previa" : enJuego ? "Guardar en vivo" : yaJugado ? "Guardar resultado" : "Registrar resultado");
             hayPenales.setDisable(!jugado);
-            // Tarjetas y cambios se anotan mientras se juega («En juego») o después, con el resultado final.
+            // Cards and substitutions are recorded during play («En juego») or later, with the final result.
             grupoTarjetas.setDisable(!(jugado || enJuego));
             grupoGoles.setDisable(!(jugado || enJuego));
             grupoCambios.setDisable(!(jugado || enJuego));
@@ -1599,7 +1683,7 @@ class Dialogos {
                 : new HBox(10, verDetalle, woLocal, woVisitante, borrar, Aplicacion.espacio(), cancelar, guardar);
         botones.setAlignment(Pos.CENTER_LEFT);
 
-        // Resumen de la alineación guardada en la previa: formación y cuántos titulares tiene cada equipo.
+        // Summary of the line-up saved in the pre-match: formation and how many starters each team has.
         Label resumenPrevia = etiqueta("", "sutil");
         resumenPrevia.setWrapText(true);
         Runnable actualizarResumen = () -> {
@@ -1611,7 +1695,8 @@ class Dialogos {
                 partes.add(s(p, k == 0 ? "localNombre" : "visitanteNombre") + ": " + (f.isEmpty() ? "sin formación" : f)
                         + " · XI " + (faltan == 0 ? "sin plantilla" : titulares.get(idEq).size() + "/" + faltan));
             }
-            resumenPrevia.setText(String.join("\n", partes)); // un equipo por línea
+            // One team per line.
+            resumenPrevia.setText(String.join("\n", partes));
         };
         actualizacionesXI.add(actualizarResumen);
         formLocal.setOnAction(e -> actualizarResumen.run());
@@ -1621,7 +1706,7 @@ class Dialogos {
         Node contenido;
         HBox programacion = new HBox(12, campo("Fecha", fecha), campo("Hora", hora), campo("Sede / estadio", sede), campo("Observaciones", obs));
         if (previa) {
-            // ---- Previa: solo lo que se define antes del pitazo inicial.
+            // Pre-match: only what is set before kick-off.
             Label vs = etiqueta("VS", "vs");
             HBox duelo = new HBox(14, local, vs, visitante);
             duelo.setAlignment(Pos.CENTER);
@@ -1635,8 +1720,8 @@ class Dialogos {
             ayudaPrevia.setWrapText(true);
             contenido = cuerpo("Previa del partido · " + app.contexto(p), duelo, ayudaPrevia, grupoProgramacion, grupoFormacion, grupoXI, votacion.nodo(), err, botones);
         } else {
-            // ---- Resultados: marcador y eventos del juego. La alineación de la previa queda plegada
-            // (se puede corregir aquí si cambió a última hora, pero no estorba).
+            // Results: score and match events. The pre-match line-up stays collapsed; it can be corrected here
+            // after a late change without getting in the way.
             boolean xiCompleto = xiListo.test(idsEquipos[0]) && xiListo.test(idsEquipos[1]);
             VBox alineacion = new VBox(12, grupoFormacion, grupoXI);
             alineacion.setVisible(!xiCompleto);
@@ -1665,7 +1750,8 @@ class Dialogos {
         }
         Stage v = ventana(previa ? "Previa del partido" : "Registrar resultado", contenido, 900);
         cancelar.setOnAction(e -> v.close());
-        boolean[] abrirDetalle = {false}; // el detalle se abre cuando este editor ya terminó (ver el final del método)
+        // The detail opens once this editor has finished (see the end of the method).
+        boolean[] abrirDetalle = {false};
         verDetalle.setOnAction(e -> {
             abrirDetalle[0] = true;
             v.close();
@@ -1711,7 +1797,8 @@ class Dialogos {
             }
             if (!b(r, "ok")) {
                 mostrarError(err, s(r, "error"));
-                mensaje("Revise el partido", s(r, "error")); // a la vista, no solo al final del formulario
+                // In plain view, not only at the end of the form.
+                mensaje("Revise el partido", s(r, "error"));
                 if (s(r, "codigo").equals("PENALES")) {
                     hayPenales.setSelected(true);
                     actualizar.run();
@@ -1726,8 +1813,8 @@ class Dialogos {
         woVisitante.setOnAction(e -> enviar.accept("woVisitante"));
         borrar.setOnAction(e -> enviar.accept("borrar"));
         v.showAndWait();
-        // «Ver detalle»: se abre DESPUÉS de cerrar el editor, no desde su botón mientras se cierra
-        // (así abierta, la ventana modal podía quedar invisible y bloquear todo el programa).
+        // «Ver detalle» opens after the editor closes, never from its button while closing: opened there, the
+        // modal window could stay invisible and block the whole program.
         if (abrirDetalle[0]) {
             detallePartido(p);
         }
@@ -1737,7 +1824,7 @@ class Dialogos {
         return "#" + n(j, "dorsal") + " " + s(j, "nombre") + (s(j, "posicion").isEmpty() ? "" : " · " + s(j, "posicion"));
     }
 
-    /** Campo corto para un minuto de juego (solo cifras). */
+    /** Builds a short field for a match minute, digits only. */
     private static TextField minuto(String ejemplo) {
         TextField t = new TextField();
         t.setPromptText(ejemplo);
@@ -1748,7 +1835,7 @@ class Dialogos {
         return t;
     }
 
-    /** Minuto escrito (1 al maximo de ReglasPartido). Si se permite vacío devuelve 0; si no es válido, null. */
+    /** Reads a typed minute (1 to the ReglasPartido maximum): 0 when empty is allowed, or null if invalid. */
     private static Integer leerMinuto(TextField t, boolean vacioPermitido) {
         if (t.getText().isBlank()) {
             return vacioPermitido ? 0 : null;
@@ -1757,10 +1844,7 @@ class Dialogos {
         return m >= 1 && m <= ReglasPartido.MINUTO_MAXIMO ? m : null;
     }
 
-    /* ---------------------------------------------------------------- datos de prueba */
-
-    /* ---------------------------------------------------------------- detalle de partido */
-
+    /** Text shown when a team has no formation chosen. */
     static final String SIN_FORMACION = "Sin definir";
 
     private static String formacionElegida(ComboBox<String> combo) {
@@ -1769,20 +1853,22 @@ class Dialogos {
     }
 
     /**
-     * Abre el selector de archivos de Windows de forma segura desde una de nuestras ventanas.
+     * Opens the Windows file chooser safely from one of the dialog windows.
+     * <p>
+     * Dialog windows are {@code StageStyle.TRANSPARENT} (frameless, with shadow), which Windows treats as layered
+     * windows. When one owns the native chooser, the chooser may open behind it or without focus while the owner
+     * stays blocked: every click beeps and the program looks frozen. So the chooser opens from a small plain window
+     * (no transparency, 1x1 px) placed over the dialog, which closes when the choice ends, is cancelled or fails,
+     * returning focus to the dialog.
      *
-     * Las ventanas de los diálogos son StageStyle.TRANSPARENT (sin marco, con sombra): en Windows son
-     * ventanas «en capas». Si una de ellas es la dueña del selector nativo, el selector puede abrirse
-     * DETRÁS o sin foco, mientras la dueña queda bloqueada esperándolo: cada clic suena con el aviso
-     * de Windows y el programa parece congelado. Por eso el selector se abre desde una ventanita
-     * normal (sin transparencia, 1×1 px) puesta encima del diálogo, y al terminar —se elija, se cancele
-     * o falle— se cierra y el foco vuelve al diálogo.
-     *
-     * @return el archivo elegido, o null si se canceló
+     * @param selector configured file chooser
+     * @param dialogo  dialog window that asks for the file
+     * @return the chosen file, or {@code null} if cancelled
      */
     static java.io.File elegirArchivo(javafx.stage.FileChooser selector, Stage dialogo) {
         Stage anfitrion = new Stage(StageStyle.UNDECORATED);
-        anfitrion.initOwner(dialogo);                 // hija del diálogo: queda encima y no está bloqueada
+        // Child of the dialog: it stays on top and is not blocked.
+        anfitrion.initOwner(dialogo);
         anfitrion.setScene(new Scene(new Pane(), 1, 1));
         anfitrion.setX(dialogo.getX() + dialogo.getWidth() / 2);
         anfitrion.setY(dialogo.getY() + dialogo.getHeight() / 3);
@@ -1797,12 +1883,12 @@ class Dialogos {
         }
     }
 
-    /* ---------------------------------------------------------------- noticias */
-
     /**
-     * Crear o editar una noticia (administrador, sale publicada) o proponerla (visitante, queda
-     * pendiente). {@code existente} null = nueva. La foto se elige del disco y se envia como
-     * «data URL», igual que en la web; el servicio la copia a datos/imagenes/.
+     * Opens the editor to create or edit a news item (organizer, published at once) or to propose one (fan, left
+     * pending). The photo is picked from disk and sent as a data URL, as on the web, and the service stores it.
+     *
+     * @param existente news item as JSON, or {@code null} for a new one
+     * @param propuesta whether it is a fan proposal
      */
     void noticia(Map<String, Object> existente, boolean propuesta) {
         TextField titulo = new TextField(s(existente, "titulo"));
@@ -1814,7 +1900,8 @@ class Dialogos {
         TextField autor = new TextField();
         autor.setPromptText("Su nombre (opcional)");
 
-        String[] imagen = {""};            // data URL de la foto nueva ("" = no se cambia)
+        // Data URL of the new photo ("" = unchanged).
+        String[] imagen = {""};
         boolean[] quitar = {false};
         javafx.scene.image.ImageView vista = new javafx.scene.image.ImageView();
         vista.setFitWidth(220);
@@ -1833,7 +1920,8 @@ class Dialogos {
             selector.setTitle("Foto de la noticia");
             selector.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("Imágenes (JPG, PNG, GIF)", "*.jpg", "*.jpeg", "*.png", "*.gif"));
             java.io.File archivo;
-            elegir.setDisable(true); // evita abrir dos selectores a la vez
+            // Prevents opening two choosers at once.
+            elegir.setDisable(true);
             try {
                 archivo = elegirArchivo(selector, (Stage) elegir.getScene().getWindow());
             } catch (RuntimeException ex) {
@@ -1843,7 +1931,8 @@ class Dialogos {
                 elegir.setDisable(false);
             }
             if (archivo == null) {
-                return; // canceló: la ventana sigue tal cual
+                // Cancelled: the window stays as it is.
+                return;
             }
             try {
                 byte[] bytes = java.nio.file.Files.readAllBytes(archivo.toPath());
@@ -1892,7 +1981,8 @@ class Dialogos {
         contenido.getChildren().add(grupo("Foto (opcional)", foto));
         Stage v = ventana(tituloVentana, cuerpo(tituloVentana, contenido, err, acciones(cancelar, guardar)), 720);
         cancelar.setOnAction(e -> v.close());
-        String[] enviada = {null}; // mensaje de confirmación de la propuesta (se muestra al cerrar este diálogo)
+        // Proposal confirmation message, shown once this dialog closes.
+        String[] enviada = {null};
         guardar.setOnAction(e -> {
             Map<String, Object> datos = mapa("titulo", titulo.getText(), "cuerpo", cuerpo.getText(), "autor", autor.getText(),
                     "imagen", imagen[0], "quitarImagen", quitar[0]);
@@ -1912,24 +2002,26 @@ class Dialogos {
             v.close();
         });
         v.showAndWait();
-        // La confirmación se abre DESPUÉS de que este diálogo terminó, nunca desde su botón mientras se cierra:
-        // abierta ahí, la ventana modal quedaba invisible (Windows no la pintaba) pero bloqueando todo el programa,
-        // con el sonido de alerta en cada clic y Alt+F4 como única salida.
+        // The confirmation opens after this dialog ends, never from its button while closing: opened there, the
+        // modal window stayed invisible (Windows did not paint it) yet blocked the program, beeping on each click.
         if (enviada[0] != null) {
             mensaje("Noticia enviada", enviada[0]);
         }
     }
 
     /**
-     * Detalle del partido: resumen, calificaciones [REQ-07], cara a cara, racha y alineaciones. Lo usan
-     * visitante y administrador. No se vota aquí: «Ir a votar» lleva al visitante a «Votaciones».
+     * Opens the match detail ({@link VistaDetallePartido}): summary, ratings [REQ-07], head-to-head, form and
+     * line-ups, for fans and organizers. No voting happens here: «Ir a votar» takes the fan to «Votaciones».
+     *
+     * @param p match as JSON
      */
     void detallePartido(Map<String, Object> p) {
         StackPane contenedor = new StackPane();
         int[] pestana = {0};
-        boolean[] votar = {false}; // «Ir a votar»: la sección se abre cuando esta ventana ya se cerró
+        // «Ir a votar»: the section opens once this window has closed.
+        boolean[] votar = {false};
         java.util.function.BooleanSupplier[] armar = new java.util.function.BooleanSupplier[1];
-        // El administrador toca la foto de un jugador o un escudo; al guardarse, el detalle se vuelve a dibujar ahí mismo.
+        // The organizer clicks a player photo or a crest; once saved, the detail redraws in place.
         VistaDetallePartido.Edicion edicion = !app.puedeEditar() ? null : new VistaDetallePartido.Edicion() {
             @Override
             public void foto(Node ancla, int idEquipo, Map<String, Object> jugador) {
@@ -1966,18 +2058,18 @@ class Dialogos {
                 return;
             }
         } catch (RuntimeException e) {
-            // Nunca se deja una ventana a medio armar: se avisa y la aplicación sigue respondiendo.
+            // Never leave a half-built window: report it and keep the application responsive.
             mensaje("No se pudo abrir el partido", e instanceof alphasport.service.ReglaNegocioException ? e.getMessage() : "Todavía no hay información de este partido.");
             return;
         }
-        Button cerrar = boton("← Volver", "primario"); // vuelve a la pantalla de antes
+        // Goes back to the previous screen.
+        Button cerrar = boton("← Volver", "primario");
         cerrar.setDefaultButton(true);
-        // El ancho de la cancha horizontal (960) más los márgenes; nunca más ancho que la pantalla.
+        // The horizontal pitch width (960) plus margins, never wider than the screen.
         double ancho = Math.min(1024, javafx.stage.Screen.getPrimary().getVisualBounds().getWidth() - 126);
         Stage v = ventana("Detalle del partido", cuerpo(app.contexto(p), contenedor, acciones(cerrar)), ancho);
         cerrar.setOnAction(e -> v.close());
-        // El foco empieza en las pestañas. Si lo ponía JavaFX al mostrar la ventana, además desplazaba el
-        // contenido hacia abajo: el marcador quedaba tapado y había que subir para verlo.
+        // Focus starts on the tabs. Letting JavaFX place it on show also scrolled the content down, hiding the score.
         Node pestanas = contenedor.lookup(".detalle-pestanas");
         if (pestanas != null) {
             pestanas.requestFocus();
@@ -1988,6 +2080,7 @@ class Dialogos {
         }
     }
 
+    /** Opens the sample-data dialog: invented teams with full squads from a seed, or completing empty squads. */
     void datosPrueba() {
         boolean iniciado = b(m(app.E, "campeonato"), "iniciado");
         int maximo = n(app.catalogo, "semillaMaximoEquipos") > 0 ? n(app.catalogo, "semillaMaximoEquipos") : 32;
@@ -2041,8 +2134,7 @@ class Dialogos {
         v.showAndWait();
     }
 
-    /* ---------------------------------------------------------------- historial */
-
+    /** Opens the history of finished championships with the all-time honours table. */
     void historial() {
         Map<String, Object> datos = app.api.consultar("historial");
         List<Map<String, Object>> lista = l(datos, "lista");

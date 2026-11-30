@@ -18,31 +18,66 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tablas partidos, alineaciones, eventos_partido y votos_publico.
+ * Data access for the {@code partidos}, {@code alineaciones}, {@code eventos_partido} and
+ * {@code votos_publico} tables. Uses {@link EquipoDAO} to create inactive players referenced by old matches.
  */
 final class PartidoDAO {
 
     private final EquipoDAO equipoDAO;
 
+    /**
+     * Creates the DAO.
+     *
+     * @param equipoDAO team DAO used to create missing players
+     */
     PartidoDAO(EquipoDAO equipoDAO) {
         this.equipoDAO = equipoDAO;
     }
 
-    /** Numero del partido -> id. */
+    /**
+     * Maps each match number of a tournament to its database id.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @return match number to match id
+     * @throws SQLException if the query fails
+     */
     Map<Integer, Integer> ids(Connection con, int idTorneo) throws SQLException {
         return Sql.mapa(con, "SELECT numero, id FROM partidos WHERE torneo_id = ?", idTorneo);
     }
 
+    /**
+     * Deletes a match.
+     *
+     * @param con       open connection
+     * @param idPartido database id of the match
+     * @throws SQLException if the statement fails
+     */
     void eliminar(Connection con, int idPartido) throws SQLException {
         Sql.cambiar(con, "DELETE FROM partidos WHERE id = ?", idPartido);
     }
 
-    /** Ids que hacen falta para guardar los partidos de un torneo. */
+    /**
+     * Database ids needed to store the matches of a tournament.
+     *
+     * @param idTorneo   database id of the tournament
+     * @param fases      phase index to phase id
+     * @param equipos    team number to team id
+     * @param jugadores  player number to player id; filled as missing players are created
+     * @param plantillas team number to team, used for the substitutes
+     */
     record Claves(int idTorneo, Map<Integer, Integer> fases, Map<Integer, Integer> equipos, Map<Integer, Integer> jugadores,
             Map<Integer, Equipo> plantillas) {
     }
 
-    /** Crea o actualiza el partido con su alineacion, sus eventos y sus votos. */
+    /**
+     * Inserts or updates a match with its line-ups, events and votes.
+     *
+     * @param con open connection
+     * @param p   match to store
+     * @param k   database ids of the tournament
+     * @throws SQLException if a statement fails
+     */
     void guardar(Connection con, Partido p, Claves k) throws SQLException {
         int local = k.equipos().get(p.getIdLocal()), visitante = k.equipos().get(p.getIdVisitante());
         int id = Sql.insertar(con, """
@@ -76,7 +111,7 @@ final class PartidoDAO {
         return valor == Partido.SIN_PENALES ? null : valor;
     }
 
-    /** Id del jugador; si ya no esta en ninguna plantilla se crea inactivo. */
+    /** Returns the player's database id, creating an inactive player if no squad has it anymore. */
     private int jugador(Connection con, Claves k, int idEquipo, int numero, String nombre, int dorsal) throws SQLException {
         Integer id = k.jugadores().get(numero);
         if (id == null) {
@@ -86,7 +121,7 @@ final class PartidoDAO {
         return id;
     }
 
-    /** Titulares en el orden en que se eligieron y, con el XI definido, el resto de la plantilla como suplentes. */
+    /** Stores the starters in selection order and, once a starting eleven exists, the rest of the squad as substitutes. */
     private void guardarAlineaciones(Connection con, int idPartido, Partido p, Claves k) throws SQLException {
         Sql.cambiar(con, "DELETE FROM alineaciones WHERE partido_id = ?", idPartido);
         try (PreparedStatement ps = con.prepareStatement(
@@ -148,7 +183,7 @@ final class PartidoDAO {
         return minuto <= 0 ? null : minuto;
     }
 
-    /** Los votos nunca cambian: se agregan los que falten y, si la votacion se descarto, se borran. */
+    /** Adds the missing votes, since stored votes never change, and deletes them all if the vote was discarded. */
     private void guardarVotos(Connection con, int idPartido, Partido p, Claves k) throws SQLException {
         if (p.getVotos().isEmpty()) {
             Sql.cambiar(con, "DELETE FROM votos_publico WHERE partido_id = ?", idPartido);
@@ -165,9 +200,14 @@ final class PartidoDAO {
         }
     }
 
-    /* ---------------------------------------------------------------- lectura */
-
-    /** Todos los partidos del torneo con cuatro consultas, sin importar cuantos sean. */
+    /**
+     * Reads every match of a tournament using four queries, whatever the number of matches.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @return the matches ordered by number
+     * @throws SQLException if a query fails
+     */
     List<Partido> listar(Connection con, int idTorneo) throws SQLException {
         Map<Integer, Partido> porId = new HashMap<>();
         List<Partido> partidos = Sql.listar(con, """
@@ -256,7 +296,7 @@ final class PartidoDAO {
         tarjetas.forEach((idPartido, lista) -> porId.get(idPartido).setTarjetas(lista, porId.get(idPartido).getIdLocal()));
     }
 
-    /** Jugador con el nombre y el dorsal que tenia el dia del partido. */
+    /** Builds the player with the name and shirt number recorded on the match day. */
     private static Jugador deEseDia(int numero, String nombre, int dorsal) {
         Jugador j = new Jugador(nombre, "", dorsal, "");
         j.setId(numero);

@@ -3,11 +3,16 @@ package alphasport.ui;
 import alphasport.service.AutenticacionService;
 import alphasport.service.SesionService;
 
-/** Rutas publicas de la sesion: registrarse, entrar, salir y consultar quien esta. Sin sesion no se entra. */
+/** Public session routes of the API: sign up, sign in, sign out and ask who is signed in, through {@link SesionService}. */
 final class RutasSesion implements ModuloRutas {
 
     private final SesionService sesion;
 
+    /**
+     * Creates the module.
+     *
+     * @param sesion session service
+     */
     RutasSesion(SesionService sesion) {
         this.sesion = sesion;
     }
@@ -19,7 +24,7 @@ final class RutasSesion implements ModuloRutas {
             p.api().entrar(sesion.iniciar(p.texto("usuario"), p.texto("clave")));
             return p.listo(null);
         }).publica("registro", p -> {
-            // El tipo de cuenta llega tal cual: el servicio solo acepta ORGANIZADOR o AFICIONADO.
+            // The account type is passed as sent; the service only accepts ORGANIZADOR or AFICIONADO.
             p.api().entrar(sesion.registrar(new AutenticacionService.SolicitudRegistro(p.texto("usuario"), p.texto("nombre"),
                     p.texto("correo"), p.texto("clave"), p.texto("confirmacion"), p.texto("tipo"))));
             return p.listo("Cuenta creada. ¡Le damos la bienvenida a AlphaSport!");

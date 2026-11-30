@@ -1,5 +1,8 @@
 package alphasport.model;
 
+/**
+ * Head coach of an {@link Equipo}, a {@link Persona} with a nationality.
+ */
 public class DirectorTecnico extends Persona {
 
     private static final long serialVersionUID = 1L;
@@ -9,6 +12,13 @@ public class DirectorTecnico extends Persona {
     public DirectorTecnico() {
     }
 
+    /**
+     * Creates a head coach.
+     *
+     * @param nombre       full name
+     * @param documento    identity document
+     * @param nacionalidad nationality
+     */
     public DirectorTecnico(String nombre, String documento, String nacionalidad) {
         super(nombre, documento);
         this.nacionalidad = nacionalidad;

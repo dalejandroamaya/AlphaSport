@@ -7,9 +7,8 @@ import alphasport.model.ConfiguracionTorneo;
 import alphasport.model.Fase;
 
 /**
- * Torneo corto (Apertura o Clausura): fase regular todos contra todos y
- * luego liguilla de eliminacion directa (1 vs 8, 2 vs 7...) o
- * cuadrangulares semifinales (dos grupos de 4, los ganadores van a la final).
+ * Short tournament format (Apertura or Clausura): a round-robin regular phase followed by a knockout play-off
+ * (1 vs 8, 2 vs 7...) or semifinal quadrangulars (two groups of four whose winners meet in the final).
  */
 public class FormatoTorneoCorto extends FormatoCampeonato {
 

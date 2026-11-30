@@ -1,7 +1,8 @@
 package alphasport.model;
 
 /**
- * Formatos de campeonato que el usuario puede escoger al crear un torneo.
+ * Championship formats the user can choose when creating a tournament; each one has a matching format class
+ * in the {@code alphasport.service.formatos} package.
  */
 public enum TipoFormato {
 

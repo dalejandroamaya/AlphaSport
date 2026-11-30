@@ -3,27 +3,39 @@ package alphasport.model;
 import java.io.Serializable;
 
 /**
- * Tarjeta mostrada a un jugador en un partido. Si es roja, guarda cuantas
- * fechas (partidos de su equipo) queda suspendido el jugador.
+ * Card shown to a {@link Jugador} in a {@link Partido}. A red card also stores how many match days (matches of
+ * the team) the player stays suspended.
  */
 public class Tarjeta implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    /** Type of a yellow card. */
     public static final String AMARILLA = "Amarilla";
+    /** Type of a red card. */
     public static final String ROJA = "Roja";
 
     private int idEquipo;
     private int idJugador;
-    private String nombreJugador; // copia por si el jugador se borra despues
+    // Copy in case the player is deleted later.
+    private String nombreJugador;
     private int dorsal;
     private String tipo;
     private int fechasSuspension;
-    private int minuto; // 0 = sin minuto registrado
+    // 0 = no minute recorded.
+    private int minuto;
 
     public Tarjeta() {
     }
 
+    /**
+     * Creates a card; a yellow card never carries a suspension.
+     *
+     * @param idEquipo         team id
+     * @param jugador          booked player
+     * @param tipo             {@link #AMARILLA} or {@link #ROJA}
+     * @param fechasSuspension match days of suspension for a red card
+     */
     public Tarjeta(int idEquipo, Jugador jugador, String tipo, int fechasSuspension) {
         this.idEquipo = idEquipo;
         this.idJugador = jugador.getId();
@@ -37,6 +49,11 @@ public class Tarjeta implements Serializable {
         return ROJA.equals(tipo);
     }
 
+    /**
+     * Returns an independent copy of this card.
+     *
+     * @return the copy
+     */
     public Tarjeta copia() {
         Tarjeta t = new Tarjeta();
         t.idEquipo = idEquipo;
@@ -73,6 +90,11 @@ public class Tarjeta implements Serializable {
         return minuto;
     }
 
+    /**
+     * Sets the minute; negative values become {@code 0} (no minute).
+     *
+     * @param minuto minute of the card
+     */
     public void setMinuto(int minuto) {
         this.minuto = Math.max(0, minuto);
     }

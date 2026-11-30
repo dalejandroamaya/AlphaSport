@@ -5,14 +5,14 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * Tipos de cuenta. Cada rol es un conjunto de {@link Permiso}: la regla de quien puede hacer que vive aqui.
- * Al registrarse, la persona elige uno de los dos.
+ * Account types. Each role is a set of {@link Permiso}, so the rule of who may do what lives here. On sign-up the
+ * person picks one of the two.
  */
 public enum Rol {
-    /** Crea y gestiona torneos (antes «Administrador»). */
+    /** Creates and manages tournaments (formerly «Administrador»). */
     ORGANIZADOR("Organizador", EnumSet.of(Permiso.VER, Permiso.GESTIONAR_CAMPEONATO, Permiso.MODERAR_NOTICIAS,
             Permiso.PROPONER_NOTICIA, Permiso.COMENTAR)),
-    /** Ve resultados y noticias, comenta, propone noticias y vota (antes «Visitante»). */
+    /** Sees results and news, comments, proposes news and votes (formerly «Visitante»). */
     AFICIONADO("Aficionado", EnumSet.of(Permiso.VER, Permiso.PROPONER_NOTICIA, Permiso.COMENTAR, Permiso.VOTAR_JUGADORES));
 
     private final String nombre;
@@ -31,18 +31,31 @@ public enum Rol {
         return permisos;
     }
 
+    /**
+     * Tells whether this role has the given permission.
+     *
+     * @param permiso permission to check
+     * @return {@code true} if it has it
+     */
     public boolean puede(Permiso permiso) {
         return permisos.contains(permiso);
     }
 
-    /** true si el rol puede crear, editar o eliminar; false si es de solo lectura. */
+    /**
+     * Tells whether the role may create, edit or delete data.
+     *
+     * @return {@code true} if it may, {@code false} for a read-only role
+     */
     public boolean puedeEditar() {
         return puede(Permiso.GESTIONAR_CAMPEONATO);
     }
 
     /**
-     * El rol guardado con ese nombre, aceptando tambien los nombres anteriores (ADMINISTRADOR/ADMIN y VISITANTE) que
-     * pueden venir de datos guardados antes del cambio; null si no es ninguno.
+     * Finds the stored role by name, also accepting the former names ({@code ADMINISTRADOR}, {@code ADMIN} and
+     * {@code VISITANTE}) that may come from data saved before the rename.
+     *
+     * @param texto stored role name
+     * @return the role, or {@code null} if the name matches none
      */
     public static Rol desdeGuardado(String texto) {
         if (texto == null) {

@@ -7,11 +7,10 @@ import alphasport.model.ConfiguracionTorneo;
 import alphasport.model.Fase;
 
 /**
- * Sistema suizo (fase de liga de la Champions desde 2024).
- * Todos en una tabla, pero cada equipo juega un numero limitado de rondas.
- * Ronda 1: la mitad de arriba del sorteo contra la otra mitad. Desde la
- * ronda 2 se cruzan equipos con puntaje parecido que no se hayan enfrentado.
- * Al final: los primeros pasan directo y la zona media juega repechaje.
+ * Swiss-system format, as in the Champions League league phase since 2024: one table, but each team plays a
+ * limited number of rounds. Round 1 pairs the top half of the draw with the bottom half; from round 2 teams with
+ * similar points that have not met are paired. At the end the top teams go straight through and the middle zone
+ * plays a play-off.
  */
 public class FormatoSuizo extends FormatoCampeonato {
 
@@ -61,7 +60,7 @@ public class FormatoSuizo extends FormatoCampeonato {
             if (repechaje > 0) {
                 Fase faseRepechaje = campeonato.getFases().get(1);
                 ArrayList<Integer> ganadores = motor.ganadoresDeRonda(faseRepechaje, 1, 1);
-                // los ganadores del repechaje se siembran segun su puesto en la tabla
+                // Play-off winners are seeded by their position in the table.
                 ganadores.sort((a, b) -> Integer.compare(tabla.indexOf(a), tabla.indexOf(b)));
                 sembrados.addAll(ganadores);
             }
