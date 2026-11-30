@@ -14,30 +14,35 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * El campeonato en curso que comparten los servicios ({@link CampeonatoService}, {@link EquiposService},
- * {@link PartidosService}, {@link VotacionService}, {@link HistorialService} y, mas adelante, el Fantasy): lo
- * tiene en memoria, lo guarda, agrupa las escrituras de una accion en una transaccion y, si algo falla, vuelve a
- * lo que esta guardado. Asi cada servicio se ocupa solo de sus reglas.
+ * Active championship shared by {@link CampeonatoService}, {@link EquiposService}, {@link PartidosService},
+ * {@link VotacionService} and {@link HistorialService}. It keeps the championship in memory with its
+ * {@link MotorCampeonato}, saves it through the {@link RepositorioCampeonato}, groups the writes of one action
+ * in a transaction and reloads the stored state when a write fails, so each service only deals with its rules.
  */
 public final class ContextoCampeonato {
 
     private final RepositorioCampeonato repositorio;
     private final RepositorioHistorial historial;
-    /** Agrupa las escrituras de una accion (partido y notas, historial y campeonato nuevo) en una transaccion. */
     private final UnidadDeTrabajo unidad;
-    /** [REQ-07] Reloj para la hora de cierre de los partidos y la ventana de votacion (las pruebas lo adelantan). */
+    // [REQ-07] Clock for match end times and the voting window; tests move it forward.
     private final Clock reloj;
-    /** > 0 mientras se hace una accion dentro de la unidad de trabajo. */
+    // Greater than zero while an action runs inside the unit of work.
     private int enCurso;
-    /** true si la accion en curso ya escribio algo (si falla, hay que volver a lo guardado). */
+    // Whether the running action already wrote something, so a failure must reload the stored state.
     private boolean escribio;
-    /** Fotos de jugadores y escudos (por defecto en memoria; FabricaAplicacion pone la carpeta datos/imagenes). */
     private FotosService fotos = new FotosService(new RepositorioFotosEnMemoria());
     private Campeonato campeonato;
     private MotorCampeonato motor;
-    /** Id del Organizador dueno (0 = sin dueno). */
     private int propietario;
 
+    /**
+     * Creates the context.
+     *
+     * @param repositorio storage of the active championship
+     * @param historial   storage of the archived championships
+     * @param reloj       clock used for times and the voting window
+     * @param unidad      unit of work that groups the writes of one action
+     */
     public ContextoCampeonato(RepositorioCampeonato repositorio, RepositorioHistorial historial, Clock reloj, UnidadDeTrabajo unidad) {
         this.repositorio = repositorio;
         this.historial = historial;
@@ -45,52 +50,93 @@ public final class ContextoCampeonato {
         this.unidad = unidad;
     }
 
-    /* ---------------------------------------------------------------- estado */
-
-    /** El campeonato en curso; null si no hay. */
+    /**
+     * Returns the active championship.
+     *
+     * @return the championship, or {@code null} if there is none
+     */
     public Campeonato campeonato() {
         return campeonato;
     }
 
+    /**
+     * Returns the engine that applies the rules to the active championship.
+     *
+     * @return the engine, or {@code null} without championship
+     */
     public MotorCampeonato motor() {
         return motor;
     }
 
+    /**
+     * Returns the service that stores player photos and team crests.
+     *
+     * @return the photo service
+     */
     public FotosService fotos() {
         return fotos;
     }
 
+    /**
+     * Replaces the photo service; the application factory sets the real storage.
+     *
+     * @param fotos photo service to use
+     */
     void usarFotos(FotosService fotos) {
         this.fotos = fotos;
     }
 
-    /** Hora actual en ms, del reloj del servicio (las pruebas lo adelantan). */
+    /**
+     * Returns the current time of the service clock.
+     *
+     * @return milliseconds since 1970
+     */
     public long ahora() {
         return reloj.millis();
     }
 
-    /** Fecha de hoy según el reloj del servicio. */
+    /**
+     * Returns today's date according to the service clock.
+     *
+     * @return the current date
+     */
     public java.time.LocalDate hoy() {
         return java.time.LocalDate.now(reloj);
     }
 
+    /**
+     * Returns the storage of the active championship.
+     *
+     * @return the championship repository
+     */
     RepositorioCampeonato repositorio() {
         return repositorio;
     }
 
+    /**
+     * Returns the storage of the archived championships.
+     *
+     * @return the history repository
+     */
     RepositorioHistorial repositorioHistorial() {
         return historial;
     }
 
-    /** Id del Organizador dueno de este campeonato (0 = sin dueno, o modo de un solo campeonato). */
+    /**
+     * Returns the user id of the organizer who owns this championship.
+     *
+     * @return the owner id, or {@code 0} without owner or in single-championship mode
+     */
     public int propietario() {
         return propietario;
     }
 
     /**
-     * Fija el dueno: lo usa {@link GestorCampeonatos} al crear un campeonato o cuando un Organizador toma uno sin
-     * dueno. Desde ahi, todo campeonato que pase por este contexto (otro formato, un respaldo, la siguiente
-     * temporada) queda con ese dueno: un respaldo de otro organizador no cambia de quien es.
+     * Sets the owner when {@link GestorCampeonatos} creates a championship or an organizer takes one without
+     * owner. Every championship that later passes through this context (another format, a backup, the next
+     * season) keeps that owner, so a backup from another organizer does not change it.
+     *
+     * @param id user id of the owner
      */
     void asignarPropietario(int id) {
         propietario = id;
@@ -99,6 +145,11 @@ public final class ContextoCampeonato {
         }
     }
 
+    /**
+     * Makes the given championship the active one, applying the known owner and rebuilding the engine.
+     *
+     * @param c championship to use, or {@code null} to leave none
+     */
     void usar(Campeonato c) {
         if (c != null) {
             if (propietario > 0) {
@@ -111,12 +162,21 @@ public final class ContextoCampeonato {
         motor = c == null ? null : new MotorCampeonato(c);
     }
 
-    /** Si no se puede leer se lanza el error: nunca se empieza un campeonato nuevo encima de uno que no se pudo cargar. */
+    /**
+     * Loads the stored championship. A read error is thrown so a new championship is never started on top of
+     * one that could not be loaded.
+     *
+     * @throws PersistenciaException if the stored championship cannot be read
+     */
     void cargarGuardado() throws PersistenciaException {
         repositorio.cargar().ifPresent(this::usar);
     }
 
-    /** Vuelve a leer el campeonato si otro programa (el escritorio o la web) lo cambio en la base de datos. */
+    /**
+     * Reloads the championship if another program (desktop or web) changed it in the database.
+     *
+     * @throws ReglaNegocioException with code {@code CONEXION} if the database cannot be reached
+     */
     void sincronizar() {
         try {
             if (repositorio.desactualizado()) {
@@ -127,7 +187,12 @@ public final class ContextoCampeonato {
         }
     }
 
-    /** Los campeonatos del historial (la conexion caida se informa como CONEXION). */
+    /**
+     * Reads the archived championships.
+     *
+     * @return the championships of the history
+     * @throws ReglaNegocioException with code {@code CONEXION} if the database cannot be reached
+     */
     List<Campeonato> historialGuardado() {
         try {
             return historial.listar();
@@ -136,20 +201,33 @@ public final class ContextoCampeonato {
         }
     }
 
-    /* ---------------------------------------------------------------- consultas con regla */
-
+    /**
+     * Checks that there is an active championship.
+     *
+     * @throws ReglaNegocioException if there is none
+     */
     public void exigirCampeonato() {
         if (campeonato == null) {
             throw new ReglaNegocioException("Primero cree un campeonato.");
         }
     }
 
+    /**
+     * Checks that the championship has not started, so new teams can still join.
+     *
+     * @throws ReglaNegocioException if it already started
+     */
     void exigirNoIniciado() {
         if (campeonato.isIniciado()) {
             throw new ReglaNegocioException("El campeonato ya inició: no se pueden agregar equipos nuevos.");
         }
     }
 
+    /**
+     * Checks that the championship is a league that has not started, the only case where divisions change.
+     *
+     * @throws ReglaNegocioException if there is no championship, it is not a league or it already started
+     */
     void exigirLigaSinIniciar() {
         exigirCampeonato();
         if (campeonato.getFormato() != TipoFormato.LIGA) {
@@ -160,6 +238,13 @@ public final class ContextoCampeonato {
         }
     }
 
+    /**
+     * Finds a team of the active championship.
+     *
+     * @param id team identifier
+     * @return the team
+     * @throws ReglaNegocioException if the team does not exist
+     */
     public Equipo buscarEquipo(int id) {
         Equipo equipo = campeonato.buscarEquipo(id);
         if (equipo == null) {
@@ -168,6 +253,13 @@ public final class ContextoCampeonato {
         return equipo;
     }
 
+    /**
+     * Finds a match of the active championship.
+     *
+     * @param id match identifier
+     * @return the match
+     * @throws ReglaNegocioException if the match does not exist
+     */
     public Partido buscarPartido(int id) {
         Partido partido = campeonato.buscarPartido(id);
         if (partido == null) {
@@ -176,21 +268,37 @@ public final class ContextoCampeonato {
         return partido;
     }
 
-    /* ---------------------------------------------------------------- guardar */
-
+    /**
+     * Saves the active championship.
+     *
+     * @throws PersistenciaException if the database rejects the save
+     */
     void guardar() throws PersistenciaException {
         persistir(() -> repositorio.guardar(campeonato));
     }
 
+    /** Write operation against the storage. */
     @FunctionalInterface
     interface Escritura {
+
+        /**
+         * Runs the write.
+         *
+         * @throws PersistenciaException if the storage rejects it
+         */
         void ejecutar() throws PersistenciaException;
     }
 
-    /** Si no se pudo guardar, se descarta el cambio y se vuelve a lo que esta guardado. */
+    /**
+     * Runs a write; if it fails outside a transaction, the change is discarded by reloading the stored state.
+     *
+     * @param escritura write to run
+     * @throws PersistenciaException if the storage rejects the write
+     */
     void persistir(Escritura escritura) throws PersistenciaException {
         if (enCurso > 0) {
-            escribio = true; // si falla, lo deshace y lo recupera enUnaTransaccion
+            // On failure, enUnaTransaccion rolls back and reloads the stored state.
+            escribio = true;
             escritura.ejecutar();
             return;
         }
@@ -203,13 +311,19 @@ public final class ContextoCampeonato {
     }
 
     /**
-     * Hace las escrituras de una accion en una sola transaccion: se guardan todas o ninguna. Si algo falla
-     * despues de escribir, la base de datos queda como estaba y el campeonato se vuelve a leer, porque el
-     * que esta en memoria (y lo que el repositorio sabe de el) ya tenia el cambio.
+     * Runs the writes of one action in a single transaction: all of them are saved or none. If something fails
+     * after writing, the database stays as it was and the championship is reloaded, because the in-memory copy
+     * already had the change.
+     *
+     * @param <T>  type of the result
+     * @param paso action to run
+     * @return the result of the action
+     * @throws PersistenciaException if the storage rejects a write
      */
     <T> T enUnaTransaccion(UnidadDeTrabajo.Paso<T> paso) throws PersistenciaException {
         if (enCurso > 0) {
-            return paso.hacer(); // ya dentro de una: se une a ella
+            // Already inside a transaction: join it.
+            return paso.hacer();
         }
         enCurso++;
         escribio = false;
@@ -229,13 +343,17 @@ public final class ContextoCampeonato {
         try {
             usar(repositorio.cargar().orElse(null));
         } catch (PersistenciaException sinConexion) {
-            error.addSuppressed(sinConexion); // sin conexion: se sincroniza en la siguiente accion
+            // Without a connection, the next action synchronizes again.
+            error.addSuppressed(sinConexion);
         }
     }
 
-    /* ---------------------------------------------------------------- historial */
-
-    /** Guarda en el historial el campeonato en curso si ya tuvo partidos jugados (true si lo hizo). */
+    /**
+     * Saves a copy of the active championship in the history if it already has played matches.
+     *
+     * @return {@code true} if it was archived
+     * @throws PersistenciaException if the storage rejects a write
+     */
     boolean archivar() throws PersistenciaException {
         if (campeonato == null || campeonato.getPartidos().stream().noneMatch(Partido::isJugado)) {
             return false;
@@ -251,8 +369,10 @@ public final class ContextoCampeonato {
     }
 
     /**
-     * Termina el campeonato: pasa al historial (con sus ids, notas y votos) y deja de estar en curso. Solo si ya
-     * tuvo partidos jugados; uno sin partidos se elimina en vez de archivarse.
+     * Finishes the championship: it moves to the history with its ids, ratings and votes and stops being active.
+     *
+     * @throws ReglaNegocioException if there is no championship or it has no played matches (it must be deleted instead)
+     * @throws PersistenciaException if the storage rejects a write
      */
     void terminar() throws PersistenciaException {
         exigirCampeonato();
@@ -271,8 +391,11 @@ public final class ContextoCampeonato {
     }
 
     /**
-     * {@code nuevo} pasa a ser el campeonato en curso. Si el actual ya tuvo partidos, queda en el historial con sus
-     * ids: lo que apunta a sus jugadores y partidos (notas, votos y, mas adelante, el Fantasy) sigue valiendo.
+     * Makes {@code nuevo} the active championship. If the current one has played matches, it stays in the
+     * history with its ids, so ratings and votes that reference its players and matches remain valid.
+     *
+     * @param nuevo championship that replaces the current one
+     * @throws PersistenciaException if the storage rejects a write
      */
     void reemplazarPor(Campeonato nuevo) throws PersistenciaException {
         enUnaTransaccion(() -> {

@@ -10,28 +10,30 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * [REQ-07] Reglas de la votacion del publico: cuanto dura (la programa el administrador en cada partido),
- * cuando esta abierta, como se cierra antes de tiempo y que votos se aceptan. La nota se calcula aparte, en
- * {@link CalculadoraCalificaciones}. Solo tiene metodos estaticos; la version web tiene su gemela en
- * web/js/service/reglasVotacion.js con las mismas reglas.
+ * [REQ-07] Rules of the public vote: how long it lasts (set per match by the organizer), when it is open, how
+ * it closes early and which votes are accepted. Ratings are computed separately by
+ * {@link CalculadoraCalificaciones}. The web version mirrors these rules in
+ * {@code web/js/service/reglasVotacion.js}.
  */
 public final class ReglasVotacion {
 
-    /** Duracion si el administrador no elige otra. */
+    /** Duration in hours when the organizer does not choose another. */
     public static final int HORAS_POR_DEFECTO = Partido.HORAS_VOTACION_POR_DEFECTO;
+    /** Shortest allowed duration in hours. */
     public static final int HORAS_MINIMO = 1;
-    /** 30 dias. */
+    /** Longest allowed duration in hours (30 days). */
     public static final int HORAS_MAXIMO = 720;
     private static final long HORA_MS = 60L * 60 * 1000;
 
     private ReglasVotacion() {
     }
 
-    /* ---------------------------------------------------------------- tiempo */
-
     /**
-     * Hora (ms) en que cierra la votacion: la hora del final mas las horas programadas o, si el administrador
-     * la cerro antes, esa hora. 0 si el partido no tiene hora de cierre.
+     * Computes when the vote closes: the match end plus the scheduled hours, or the earlier time at which the
+     * organizer closed it.
+     *
+     * @param p match
+     * @return closing time in milliseconds since 1970, or {@code 0} if the match has no end time
      */
     public static long cierraEn(Partido p) {
         if (p.getFinalizadoEn() <= 0) {
@@ -41,12 +43,23 @@ public final class ReglasVotacion {
         return cerradaAntes(p) ? Math.min(p.getVotacionCerradaEn(), programado) : programado;
     }
 
-    /** true si el administrador la cerro a mano. */
+    /**
+     * Tells whether the organizer closed the vote manually.
+     *
+     * @param p match
+     * @return {@code true} if it was closed early
+     */
     public static boolean cerradaAntes(Partido p) {
         return p.getVotacionCerradaEn() > 0;
     }
 
-    /** Estado de la votacion a la hora indicada. */
+    /**
+     * Returns the state of the vote at the given time.
+     *
+     * @param p     match
+     * @param ahora time in milliseconds since 1970
+     * @return the vote state
+     */
     public static Votacion estado(Partido p, long ahora) {
         if (!p.isJugado()) {
             return Votacion.SIN_RESULTADO;
@@ -57,22 +70,38 @@ public final class ReglasVotacion {
         return ahora >= p.getFinalizadoEn() && ahora < cierraEn(p) ? Votacion.ABIERTA : Votacion.CERRADA;
     }
 
-    /** true si el visitante puede votar ahora: abierta, sin W.O. y con jugadores que calificar. */
+    /**
+     * Tells whether a fan can vote now: the vote is open, the match was not a walkover and someone played.
+     *
+     * @param c     championship with the squads
+     * @param p     match
+     * @param ahora time in milliseconds since 1970
+     * @return {@code true} if voting is possible
+     */
     public static boolean abierta(Campeonato c, Partido p, long ahora) {
         return estado(p, ahora) == Votacion.ABIERTA && !p.isWalkover()
                 && (!CalculadoraCalificaciones.participantes(c, p, p.getIdLocal()).isEmpty()
                 || !CalculadoraCalificaciones.participantes(c, p, p.getIdVisitante()).isEmpty());
     }
 
-    /** Partidos con la votacion abierta, primero los que cierran antes. */
+    /**
+     * Lists the matches with an open vote, the ones closing first at the top.
+     *
+     * @param c     championship
+     * @param ahora time in milliseconds since 1970
+     * @return the matches with an open vote
+     */
     public static List<Partido> abiertas(Campeonato c, long ahora) {
         return c.getPartidos().stream().filter(p -> abierta(c, p, ahora))
                 .sorted(Comparator.comparingLong(ReglasVotacion::cierraEn)).toList();
     }
 
     /**
-     * La primera vez que el partido queda JUGADO se guarda la hora del final: abre la votacion. Corregir
-     * despues el resultado no la mueve; si deja de estar jugado, se descarta junto con los votos.
+     * Records the end time the first time the match becomes played, which opens the vote. Correcting the
+     * result later does not move it; if the match stops being played, the vote is discarded with its votes.
+     *
+     * @param p     match
+     * @param ahora time in milliseconds since 1970
      */
     public static void marcarFinal(Partido p, long ahora) {
         if (p.isJugado()) {
@@ -86,12 +115,16 @@ public final class ReglasVotacion {
         }
     }
 
-    /* ---------------------------------------------------------------- administrador */
-
     /**
-     * Cambia cuantas horas dura la votacion (se cuentan desde el final del partido). Se puede programar antes
-     * de jugar. En un partido terminado la vuelve a abrir (aunque hubiera vencido o se hubiera cerrado a mano),
-     * asi que el nuevo cierre tiene que ser futuro. Con las mismas horas no cambia nada.
+     * Changes how many hours the vote lasts, counted from the end of the match. It can be set before the match.
+     * On a finished match it reopens the vote even if it had expired or was closed manually, so the new closing
+     * time must be in the future. The same number of hours changes nothing.
+     *
+     * @param p     match
+     * @param horas new duration in hours
+     * @param ahora time in milliseconds since 1970
+     * @throws ReglaNegocioException if the hours are outside {@link #HORAS_MINIMO}..{@link #HORAS_MAXIMO} or the
+     *                               new closing time is already past
      */
     public static void programar(Partido p, int horas, long ahora) {
         if (horas < HORAS_MINIMO || horas > HORAS_MAXIMO) {
@@ -108,7 +141,13 @@ public final class ReglasVotacion {
         p.setVotacionCerradaEn(0);
     }
 
-    /** Cierra la votacion antes de tiempo: desde ahora no se aceptan votos y la nota final queda definitiva. */
+    /**
+     * Closes the vote early: no more votes are accepted and the final rating becomes definitive.
+     *
+     * @param p     match
+     * @param ahora time in milliseconds since 1970
+     * @throws ReglaNegocioException if the vote is not open
+     */
     public static void cerrar(Partido p, long ahora) {
         if (estado(p, ahora) != Votacion.ABIERTA) {
             throw new ReglaNegocioException("La votación de este partido no está abierta.");
@@ -116,14 +155,17 @@ public final class ReglasVotacion {
         p.setVotacionCerradaEn(ahora);
     }
 
-    /* ---------------------------------------------------------------- visitante */
-
     /**
-     * Registra los votos de un visitante ({@code notas}: id del jugador -> nota). Primero se validan todos: si
-     * uno no se acepta no se guarda ninguno. Valida que la votacion este abierta, que cada jugador haya jugado
-     * ese partido, que la nota sea un entero del 1 al 10 y que ese dispositivo no lo haya votado antes.
+     * Records a fan's votes. All of them are validated first, so if one is rejected none is stored: the vote
+     * must be open, each player must have played the match, each rating must be an integer from 1 to 10 and the
+     * device must not have rated that player before.
      *
-     * @throws ReglaNegocioException con un mensaje para mostrar en pantalla
+     * @param c           championship with the squads
+     * @param p           match
+     * @param notas       player id to rating
+     * @param dispositivo device that votes
+     * @param ahora       time in milliseconds since 1970
+     * @throws ReglaNegocioException with a message for the user when any of the rules fails
      */
     public static void votar(Campeonato c, Partido p, Map<Integer, Integer> notas, String dispositivo, long ahora) {
         if (dispositivo == null || !dispositivo.matches("[A-Za-z0-9-]{8,64}")) {
@@ -137,7 +179,7 @@ public final class ReglasVotacion {
             case SIN_REGISTRO -> throw new ReglaNegocioException("Este partido se jugó antes de existir las votaciones: solo tiene nota del sistema.");
             case CERRADA -> throw new ReglaNegocioException("La votación de este partido ya cerró.");
             case ABIERTA -> {
-                // se puede votar
+                // Voting is allowed.
             }
         }
         if (notas.isEmpty()) {
