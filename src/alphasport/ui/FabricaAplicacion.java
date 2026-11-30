@@ -18,15 +18,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Raiz de composicion: el unico lugar que arma la aplicacion (conexion, repositorios, servicios y controlador)
- * para el escritorio y para la web. Es un objeto, no estado estatico: cada fabrica tiene su conexion y la cierra
- * con {@link #close()}. No termina el programa: si algo falla lanza la excepcion y quien la usa decide.
+ * Composition root: the only place that wires the application (connection, repositories, services and
+ * controller) for both the desktop and the web. Each factory owns its {@link ConexionDB} and closes it with
+ * {@link #close()}. It never ends the program: failures are thrown and the caller decides.
  */
 public final class FabricaAplicacion implements AutoCloseable {
 
-    /** Carpeta de la interfaz web (tambien tiene las imagenes y fuentes del escritorio). */
+    /** Folder of the web interface, which also holds the desktop images and fonts. */
     public static final Path CARPETA_WEB = Path.of("web");
-    /** Carpeta de los archivos de imagen; los datos estan en PostgreSQL. */
+    /** Folder of older image files; the data itself lives in PostgreSQL. */
     public static final Path CARPETA_DATOS = Path.of("datos");
 
     private final Path archivoConexion;
@@ -36,16 +36,26 @@ public final class FabricaAplicacion implements AutoCloseable {
     private PostgresImagenes imagenes;
     private NoticiasService noticias;
 
-    /** Con la conexion de db.properties. */
+    /** Creates a factory that uses the settings in {@code db.properties}. */
     public FabricaAplicacion() {
         this(ConexionDB.ARCHIVO);
     }
 
+    /**
+     * Creates a factory that uses another settings file.
+     *
+     * @param archivoConexion connection settings file
+     */
     public FabricaAplicacion(Path archivoConexion) {
         this.archivoConexion = archivoConexion;
     }
 
-    /** Conexion que comparten todos los repositorios; falla con un mensaje claro si la base no esta lista. */
+    /**
+     * Returns the connection shared by every repository, opening and checking it the first time.
+     *
+     * @return the connection
+     * @throws PersistenciaException with a clear message if the settings are invalid or the database is not ready
+     */
     public ConexionDB conexion() throws PersistenciaException {
         if (conexion == null) {
             ConexionDB nueva = new ConexionDB(ConexionDB.leerConfiguracion(archivoConexion));
@@ -56,13 +66,21 @@ public final class FabricaAplicacion implements AutoCloseable {
     }
 
     /**
-     * Cuentas para registrarse e iniciar sesion: las de la tabla usuarios de PostgreSQL, con las claves en hash
-     * PBKDF2. Ya no hay cuentas de demostracion.
+     * Creates the sign-up and sign-in service over the PostgreSQL {@code usuarios} table with PBKDF2 hashes.
+     *
+     * @return the authentication service
+     * @throws PersistenciaException if the database is not ready
      */
     public AutenticacionService autenticacion() throws PersistenciaException {
         return new AutenticacionService(new PostgresRepositorioUsuarios(conexion()), new ClavesPbkdf2());
     }
 
+    /**
+     * Returns the news service, creating it the first time.
+     *
+     * @return the news service
+     * @throws PersistenciaException if the database is not ready
+     */
     public NoticiasService noticias() throws PersistenciaException {
         if (noticias == null) {
             noticias = new NoticiasService(new PostgresRepositorioNoticias(conexion()), imagenes());
@@ -71,8 +89,11 @@ public final class FabricaAplicacion implements AutoCloseable {
     }
 
     /**
-     * Los campeonatos en curso (pueden ser varios, cada uno con su dueno). Cada uno se abre con su propio
-     * servicio, que comparte la conexion, el historial y la carpeta de fotos.
+     * Returns the manager of the active championships. Each championship gets its own service sharing the
+     * connection, the history and the photo store.
+     *
+     * @return the championship manager
+     * @throws PersistenciaException if the {@code web/} folder is missing or the database is not ready
      */
     public GestorCampeonatos gestor() throws PersistenciaException {
         if (gestor == null) {
@@ -91,7 +112,6 @@ public final class FabricaAplicacion implements AutoCloseable {
         return gestor;
     }
 
-    /** Fotos de jugadores y escudos, en la base (las comparten todos los campeonatos y todos los computadores). */
     private FotosService fotos() throws PersistenciaException {
         if (fotos == null) {
             fotos = new FotosService(imagenes());
@@ -99,10 +119,7 @@ public final class FabricaAplicacion implements AutoCloseable {
         return fotos;
     }
 
-    /**
-     * Fotos, escudos y fotos de noticias en la tabla imagenes. La primera vez sube las que quedaron de antes en
-     * datos/imagenes (no las borra), para que también las vean los demás computadores que usan la misma base.
-     */
+    /** Creates the image store and, the first time, uploads the older local images so other computers see them. */
     private PostgresImagenes imagenes() throws PersistenciaException {
         if (imagenes == null) {
             imagenes = new PostgresImagenes(conexion(), CARPETA_DATOS.resolve("imagenes"));
@@ -111,12 +128,23 @@ public final class FabricaAplicacion implements AutoCloseable {
         return imagenes;
     }
 
-    /** El controlador que usan las dos interfaces (el escritorio lo usa directo; la web, por ServidorWeb). */
+    /**
+     * Creates the controller used by both interfaces: the desktop calls it directly and the web through
+     * {@link ServidorWeb}.
+     *
+     * @return the controller
+     * @throws PersistenciaException if the database or the web folder is not ready
+     */
     public ApiControlador controlador() throws PersistenciaException {
         return new ApiControlador(gestor(), new SesionService(autenticacion()), noticias(), fotos());
     }
 
-    /** El servidor local de la version web. */
+    /**
+     * Creates the local server of the web version.
+     *
+     * @return the web server
+     * @throws PersistenciaException if the database or the web folder is not ready
+     */
     public ServidorWeb servidorWeb() throws PersistenciaException {
         return new ServidorWeb(CARPETA_WEB, controlador());
     }

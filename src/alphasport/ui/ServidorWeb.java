@@ -19,19 +19,19 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Servidor de la version web: entrega la interfaz (HTML, CSS, JS) y la API JSON en /api/.
- * Normalmente solo escucha en 127.0.0.1, asi que no es accesible desde otros equipos. Publicado en internet
- * ({@link #iniciarEnInternet}) atiende solo la direccion publica indicada (por ejemplo, la de Render).
+ * Web server of the web version: serves the interface (HTML, CSS, JS) and the JSON API under {@code /api/},
+ * delegating every request to an {@link ApiControlador}. Locally it only listens on 127.0.0.1; when published
+ * ({@link #iniciarEnInternet}) it only accepts the given public address, such as the Render one.
  * <p>
- * Cada navegador tiene su propia sesion: el token va en la cookie {@value #COOKIE} con HttpOnly (el JavaScript
- * no la puede leer) y SameSite=Strict (otra pagina no la puede usar). Ademas la API solo responde si el
- * Host es esta maquina (contra el «DNS rebinding») y las acciones (POST) solo si vienen de esta misma pagina.
+ * Each browser has its own session: the token travels in the {@value #COOKIE} cookie, HttpOnly so scripts cannot
+ * read it and SameSite=Strict so other pages cannot use it. The API also checks that the Host is this server,
+ * against DNS rebinding, and that actions (POST) come from this same page.
  */
 public class ServidorWeb {
 
-    /** Nombre de la cookie de sesion. */
+    /** Name of the session cookie. */
     public static final String COOKIE = "alphasport_sesion";
-    /** Cabecera con el codigo del campeonato que pide cada peticion (la pone servicioRemoto.js). */
+    /** Header with the championship code each request asks for; {@code servicioRemoto.js} sets it. */
     public static final String CABECERA_CAMPEONATO = "X-AlphaSport-Campeonato";
 
     private static final Map<String, String> TIPOS = Map.of(
@@ -44,22 +44,39 @@ public class ServidorWeb {
     private final ApiControlador api;
     private HttpServer servidor;
     private int puerto;
-    /** Direccion publica (por ejemplo alphasport.onrender.com); null = servidor local. */
+    // Public address such as alphasport.onrender.com; null for the local server.
     private String anfitrionPublico;
-    /** Que hacer cuando el administrador pulsa «Cerrar programa» (por defecto, solo detener el servidor). */
+    // Extra action when the organizer presses "Cerrar programa"; by default only the server stops.
     private Runnable alSalir = () -> {
     };
 
+    /**
+     * Creates the server.
+     *
+     * @param carpetaWeb folder with the web interface
+     * @param api        controller that handles the API
+     */
     public ServidorWeb(Path carpetaWeb, ApiControlador api) {
         this.carpetaWeb = carpetaWeb.toAbsolutePath().normalize();
         this.api = api;
     }
 
-    /** Accion extra al cerrar el programa desde la web (AlphaSportApp termina el proceso). */
+    /**
+     * Sets an extra action to run when the program is closed from the web; {@link AlphaSportApp} ends the process.
+     *
+     * @param accion action to run
+     */
     public void alSalir(Runnable accion) {
         this.alSalir = accion;
     }
 
+    /**
+     * Starts the local server on the first free port from {@code puertoInicial}, trying 20 ports.
+     *
+     * @param puertoInicial first port to try
+     * @return the port in use
+     * @throws IOException if none of the ports is free
+     */
     public int iniciar(int puertoInicial) throws IOException {
         for (int puerto = puertoInicial; puerto < puertoInicial + 20; puerto++) {
             try {
@@ -77,8 +94,13 @@ public class ServidorWeb {
     }
 
     /**
-     * Publicado en internet (Render): escucha en todas las interfaces del puerto dado y solo acepta la direccion
-     * publica. El proveedor pone el HTTPS delante. «Cerrar programa» queda desactivado.
+     * Starts the server published on the internet: it listens on every interface of the port and only accepts
+     * the public address. The provider puts HTTPS in front, and closing the program from the web is disabled.
+     *
+     * @param puerto    port given by the provider
+     * @param anfitrion public host name
+     * @return the port in use
+     * @throws IOException if the port cannot be opened
      */
     public int iniciarEnInternet(int puerto, String anfitrion) throws IOException {
         this.anfitrionPublico = anfitrion.toLowerCase();
@@ -91,6 +113,7 @@ public class ServidorWeb {
         return puerto;
     }
 
+    /** Stops the server immediately, if it was started. */
     public void detener() {
         if (servidor != null) {
             servidor.stop(0);
@@ -105,12 +128,12 @@ public class ServidorWeb {
             responder(intercambio, 403, Presentador.mapa("ok", false, "codigo", "ORIGEN", "error", problema));
             return;
         }
-        // Este navegador, con la sesion de su cookie. Si entra o sale, enviar() le manda la cookie nueva.
+        // This browser with its cookie session; if it signs in or out, enviar() sends the new cookie.
         String token = tokenDeCookie(intercambio);
         ApiControlador api = this.api.cliente(token, campeonatoPedido(intercambio));
         intercambio.setAttribute(ATRIBUTO_CLIENTE, new Cliente(api, token));
         try {
-            // Archivos: el controlador exige el permiso y sincroniza, igual que para el escritorio.
+            // Files: the controller checks the permission and synchronizes, as for the desktop.
             if (metodo.equals("GET") && ruta.equals("respaldo")) {
                 descargar(intercambio, api.respaldo());
             } else if (metodo.equals("GET") && ruta.equals("exportar/historial")) {
@@ -128,18 +151,18 @@ public class ServidorWeb {
                     alSalir.run();
                 }).start();
             } else if (metodo.equals("GET") && ruta.startsWith("foto/")) {
-                // Foto tipo cedula de un jugador o escudo de un equipo.
+                // Player ID photo or team crest.
                 String nombre = ruta.substring("foto/".length());
                 byte[] foto = api.foto(nombre);
                 if (foto == null) {
                     enviar(intercambio, 404, "text/plain; charset=utf-8", "No encontrado".getBytes(StandardCharsets.UTF_8));
                 } else {
-                    // cada foto nueva tiene un nombre nuevo: se puede guardar en cache sin miedo
+                    // Every new photo gets a new name, so it can be cached safely.
                     intercambio.getResponseHeaders().set("Cache-Control", "private, max-age=86400, immutable");
                     enviar(intercambio, 200, nombre.endsWith(".png") ? "image/png" : "image/jpeg", foto);
                 }
             } else if (metodo.equals("GET") && ruta.startsWith("imagen/")) {
-                // Foto de una noticia: solo las de noticias publicadas (o todas para el administrador).
+                // News photo: only of published news, or of any news for the organizer.
                 String nombre = ruta.substring("imagen/".length());
                 byte[] foto = api.imagenNoticia(nombre);
                 if (foto == null) {
@@ -160,9 +183,10 @@ public class ServidorWeb {
         } catch (PersistenciaException e) {
             responder(intercambio, 500, Presentador.mapa("ok", false, "codigo", "ARCHIVO", "error", e.getMessage()));
         } catch (Exception e) {
+            // The technical detail stays in the console; the user gets a plain message.
             e.printStackTrace();
             responder(intercambio, 500, Presentador.mapa("ok", false, "codigo", "ERROR",
-                    "error", MensajeUsuario.INESPERADO)); // el detalle técnico queda en la consola
+                    "error", MensajeUsuario.INESPERADO));
         }
     }
 
@@ -179,24 +203,29 @@ public class ServidorWeb {
         enviar(intercambio, 200, TIPOS.getOrDefault(extension, "application/octet-stream"), Files.readAllBytes(archivo));
     }
 
-    /* ---------------------------------------------------------------- sesion y origen */
-
     private static final String ATRIBUTO_CLIENTE = "alphasport.cliente";
 
-    /** Cliente de la peticion y el token con el que llego. */
     private record Cliente(ApiControlador api, String tokenRecibido) {
     }
 
     /**
-     * Codigo del campeonato que pide la peticion (cabecera {@value #CABECERA_CAMPEONATO}); null si no lo trae o
-     * no tiene forma de codigo. Elegirlo no da permisos: el gestor revisa que el usuario pueda verlo o cambiarlo.
+     * Reads the championship code requested in the {@value #CABECERA_CAMPEONATO} header. Asking for one grants no
+     * permission: the manager checks whether the user may see or change it.
+     *
+     * @param intercambio HTTP exchange
+     * @return the code, or {@code null} if missing or not shaped like a code
      */
     static String campeonatoPedido(HttpExchange intercambio) {
         String codigo = intercambio.getRequestHeaders().getFirst(CABECERA_CAMPEONATO);
         return codigo != null && codigo.matches("[A-Za-z0-9-]{1,40}") ? codigo : null;
     }
 
-    /** Token de la cookie de sesion; null si no la trae. */
+    /**
+     * Reads the session token from the cookie.
+     *
+     * @param intercambio HTTP exchange
+     * @return the token, or {@code null} if the cookie is missing
+     */
     static String tokenDeCookie(HttpExchange intercambio) {
         for (String cabecera : intercambio.getRequestHeaders().getOrDefault("Cookie", List.of())) {
             for (String parte : cabecera.split(";")) {
@@ -209,26 +238,30 @@ public class ServidorWeb {
         return null;
     }
 
-    /** Cookie para guardar el token (o borrarla si es null). */
+    /**
+     * Builds the {@code Set-Cookie} value that stores the token, or deletes the cookie.
+     *
+     * @param token session token, or {@code null} to delete it
+     * @return the cookie value
+     */
     static String cookie(String token) {
         return COOKIE + "=" + (token == null ? "; Max-Age=0" : token) + "; Path=/; HttpOnly; SameSite=Strict";
     }
 
-    /** En internet la cookie solo viaja por HTTPS. */
+    /** Adds {@code Secure} on the internet so the cookie only travels over HTTPS. */
     private String cookieDe(String token) {
         return anfitrionPublico == null ? cookie(token) : cookie(token) + "; Secure";
     }
 
-    /** Direcciones con las que se puede abrir este servidor. */
     private Set<String> anfitriones() {
         return anfitrionPublico != null ? Set.of(anfitrionPublico)
                 : Set.of("127.0.0.1:" + puerto, "localhost:" + puerto, "[::1]:" + puerto);
     }
 
     /**
-     * null si la peticion se puede atender; si no, por que se rechaza. El Host tiene que ser esta maquina y, en
-     * las acciones, el Origin (o Referer) esta misma pagina: asi otra pagina abierta en el navegador no puede
-     * enviar acciones con la sesion del administrador.
+     * Returns why a request is rejected, or {@code null} if it can be served. The Host must be this server and,
+     * for actions, the Origin (or Referer) must be this same page, so another page open in the browser cannot
+     * send actions with the organizer's session.
      */
     private String origenInvalido(HttpExchange intercambio) {
         String host = intercambio.getRequestHeaders().getFirst("Host");
@@ -262,7 +295,8 @@ public class ServidorWeb {
 
     private void enviar(HttpExchange intercambio, int codigo, String tipo, byte[] datos) throws IOException {
         if (intercambio.getAttribute(ATRIBUTO_CLIENTE) instanceof Cliente c && !Objects.equals(c.api().getToken(), c.tokenRecibido())) {
-            intercambio.getResponseHeaders().set("Set-Cookie", cookieDe(c.api().getToken())); // entro, cambio de usuario o salio
+            // The client signed in, changed user or signed out.
+            intercambio.getResponseHeaders().set("Set-Cookie", cookieDe(c.api().getToken()));
         }
         intercambio.getResponseHeaders().set("Content-Type", tipo);
         intercambio.sendResponseHeaders(codigo, datos.length);
