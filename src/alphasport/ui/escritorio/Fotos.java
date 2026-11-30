@@ -23,13 +23,13 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 /**
- * Fotos de jugadores (tipo cédula, 3:4) y escudos en el escritorio. Las imágenes guardadas se piden al
- * API por su nombre (respeta la sesión) y se recuerdan; las recién elegidas llegan como «data URL» y
- * el servicio las recorta y guarda al enviarlas. Sin foto se dibuja la persona «NN».
+ * Player photos (ID style, 3:4) and crests on the desktop. Stored images are requested from
+ * {@link alphasport.ui.ApiControlador} by name, honoring the session, and cached; newly chosen ones travel as a
+ * data URL and the service crops and stores them on submit. Without a photo the «NN» person is drawn.
  */
 final class Fotos {
 
-    /** Lo mismo que acepta el servicio: el resto lo rechaza con su propio mensaje. */
+    /** Same limit the service accepts; it rejects anything larger with its own message. */
     static final int MAXIMO_BYTES = alphasport.service.NoticiasService.MAXIMO_IMAGEN;
 
     private static final Map<String, Image> GUARDADAS = new HashMap<>();
@@ -38,16 +38,31 @@ final class Fotos {
     private Fotos() {
     }
 
+    /**
+     * Sets the application whose controller serves the stored images.
+     *
+     * @param aplicacion desktop application
+     */
     static void usar(Aplicacion aplicacion) {
         app = aplicacion;
     }
 
-    /** El escudo guardado del equipo con ese id ("" si no tiene). */
+    /**
+     * Returns the stored crest of a team.
+     *
+     * @param idEquipo team id
+     * @return the crest name, or {@code ""} if it has none
+     */
     static String escudoDe(int idEquipo) {
         return app == null ? "" : Datos.s(app.equipoPorId(idEquipo), "escudo");
     }
 
-    /** La imagen de una foto guardada (nombre) o recién elegida (data URL); null si no hay o no se pudo leer. */
+    /**
+     * Loads the image of a stored photo (by name) or a newly chosen one (data URL).
+     *
+     * @param valor stored name or data URL
+     * @return the image, or {@code null} if there is none or it cannot be read
+     */
     static Image imagen(String valor) {
         if (valor == null || valor.isEmpty()) {
             return null;
@@ -60,10 +75,12 @@ final class Fotos {
             try {
                 guardada = leer(app.api.foto(valor));
             } catch (Exception e) {
-                guardada = null; // sin sesión, archivo borrado o nombre inválido: se ve «NN»
+                // No session, deleted file or invalid name: «NN» is shown.
+                guardada = null;
             }
             if (guardada != null) {
-                GUARDADAS.put(valor, guardada); // los nombres nunca se reutilizan: el cambio trae otro nombre
+                // Names are never reused: a change brings a new name.
+                GUARDADAS.put(valor, guardada);
             }
         }
         return guardada;
@@ -86,7 +103,13 @@ final class Fotos {
         return img.isError() || img.getWidth() <= 0 ? null : img;
     }
 
-    /** Foto tipo cédula de un jugador con el ancho dado (alto = 4/3), o la persona «NN». */
+    /**
+     * Draws a player's ID-style photo at the given width (height = 4/3), or the «NN» person.
+     *
+     * @param foto  stored name or data URL, or {@code ""}
+     * @param ancho width in pixels
+     * @return the photo node
+     */
     static StackPane cedula(String foto, double ancho) {
         double alto = Math.round(ancho * 4 / 3);
         Image img = imagen(foto);
@@ -94,7 +117,7 @@ final class Fotos {
         caja.getStyleClass().add("foto-cedula");
         if (img != null) {
             ImageView vista = new ImageView(img);
-            // Recorte 3:4 centrado (un poco hacia arriba, donde va la cara), por si la imagen no viene recortada.
+            // Centered 3:4 crop, a little toward the top where the face is, in case the image is not cropped.
             double w = img.getWidth(), h = img.getHeight();
             double rw = Math.min(w, h * 3 / 4), rh = rw * 4 / 3;
             vista.setViewport(new Rectangle2D((w - rw) / 2, Math.max(0, (h - rh) * 0.3), rw, rh));
@@ -116,7 +139,7 @@ final class Fotos {
         return caja;
     }
 
-    /** La persona «NN» (sin foto): fondo, cabeza, hombros y el texto NN, con las medidas de la web (30x40). */
+    /** Draws the «NN» person (no photo): background, head, shoulders and the NN text, sized like the web (30x40). */
     private static Node nn(double ancho, double alto) {
         Region fondo = new Region();
         fondo.getStyleClass().add("nn-fondo");
@@ -128,7 +151,8 @@ final class Fotos {
         hombros.getStyleClass().add("nn-figura");
         javafx.scene.Group figura = new javafx.scene.Group(cabeza, hombros);
         figura.getTransforms().add(new javafx.scene.transform.Scale(ancho / 30, alto / 40, 0, 0));
-        javafx.scene.layout.Pane lienzo = new javafx.scene.layout.Pane(figura); // Pane no mueve a sus hijos
+        // A Pane does not move its children.
+        javafx.scene.layout.Pane lienzo = new javafx.scene.layout.Pane(figura);
         lienzo.setPrefSize(ancho, alto);
         Label texto = new Label("NN");
         texto.getStyleClass().add("nn-texto");
@@ -140,7 +164,13 @@ final class Fotos {
         return s;
     }
 
-    /** Imagen del escudo contenida en el espacio del escudo de iniciales; null si no tiene o no se pudo leer. */
+    /**
+     * Draws the crest image fitted into the space of the initials crest.
+     *
+     * @param escudo crest name or data URL
+     * @param tamano size in pixels
+     * @return the crest node, or {@code null} if there is none or it cannot be read
+     */
     static Node escudo(String escudo, double tamano) {
         Image img = imagen(escudo);
         if (img == null) {
@@ -160,8 +190,13 @@ final class Fotos {
     }
 
     /**
-     * Abre el selector de imágenes y entrega la foto elegida como «data URL» (o null si se canceló).
-     * Los errores (muy pesada, no es imagen) se avisan con {@code alError}.
+     * Opens the image chooser and returns the chosen photo as a data URL. Errors such as a file too large or not
+     * an image are reported through {@code alError}.
+     *
+     * @param desde    node whose window owns the chooser
+     * @param esEscudo whether a crest is being chosen
+     * @param alError  receives error messages
+     * @return the data URL, or {@code null} if cancelled or invalid
      */
     static String elegir(Node desde, boolean esEscudo, Consumer<String> alError) {
         FileChooser selector = new FileChooser();
@@ -177,7 +212,13 @@ final class Fotos {
         return archivo == null ? null : desdeArchivo(archivo, alError);
     }
 
-    /** Lee un archivo de imagen y lo pasa a «data URL»; null (y aviso) si no sirve. */
+    /**
+     * Reads an image file into a data URL.
+     *
+     * @param archivo image file
+     * @param alError receives the error message when the file is not usable
+     * @return the data URL, or {@code null} if the file is not usable
+     */
     static String desdeArchivo(File archivo, Consumer<String> alError) {
         try {
             if (archivo.length() > MAXIMO_BYTES) {
@@ -199,8 +240,14 @@ final class Fotos {
     }
 
     /**
-     * Al tocar una foto o un escudo: si no tiene, abre de una vez el selector; si tiene, un menú
-     * «Cambiar foto / Eliminar foto». {@code enviar} recibe la data URL nueva o "" para eliminarla.
+     * Handles a click on a photo or crest: without one it opens the chooser at once; with one it shows a
+     * «Cambiar foto / Eliminar foto» menu.
+     *
+     * @param ancla     node the menu is anchored to
+     * @param tieneFoto whether there is a photo now
+     * @param esEscudo  whether it is a crest
+     * @param enviar    receives the new data URL, or {@code ""} to delete it
+     * @param alError   receives error messages
      */
     static void tocar(Node ancla, boolean tieneFoto, boolean esEscudo, Consumer<String> enviar, Consumer<String> alError) {
         Runnable cambiar = () -> {
@@ -219,7 +266,7 @@ final class Fotos {
         MenuItem quitar = new MenuItem("Eliminar " + cosa);
         quitar.setOnAction(e -> enviar.accept(""));
         ContextMenu menu = new ContextMenu(cambio, quitar);
-        // El menú es otra ventana: lleva las clases del tema para que sus colores (-texto, -vidrio-denso…) existan.
+        // The menu is another window: it carries the theme classes so its colors (-texto, -vidrio-denso…) exist.
         menu.getStyleClass().addAll("raiz", "menu-foto");
         if (app != null && app.claro) {
             menu.getStyleClass().add("claro");
@@ -227,7 +274,13 @@ final class Fotos {
         menu.show(ancla, Side.BOTTOM, 0, 4);
     }
 
-    /** Marca un nodo como «se puede tocar para cambiar la foto» (mano, realce y accesible con el teclado). */
+    /**
+     * Marks a node as clickable to change the photo: hand cursor, highlight and keyboard access.
+     *
+     * @param nodo   node to mark
+     * @param ayuda  accessible help text
+     * @param accion action to run
+     */
     static void tocable(Node nodo, String ayuda, Runnable accion) {
         nodo.getStyleClass().add("foto-tocable");
         nodo.setCursor(javafx.scene.Cursor.HAND);

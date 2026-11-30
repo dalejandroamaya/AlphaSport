@@ -25,17 +25,17 @@ import javafx.scene.shape.Line;
 import javafx.scene.shape.Rectangle;
 
 /**
- * Pestaña «Alineaciones» del detalle del partido: una cancha horizontal (el local a la izquierda ataca hacia
- * la derecha y el visitante al revés) con la foto, el dorsal y el nombre de los titulares. La cancha se ajusta
- * a la pantalla para que se vea completa sin desplazarse; debajo van la formación, el estado de la alineación,
- * el cuerpo técnico, los cambios y los suplentes. Solo dibuja el JSON de Presentador.alineacion.
+ * «Alineaciones» tab of {@link VistaDetallePartido}: a horizontal pitch (home on the left attacking right, away
+ * the other way) with the photo, number and name of the starters. The pitch fits the screen so it shows whole
+ * without scrolling; below go the formation, line-up state, coaching staff, substitutions and bench. It only draws
+ * the line-up JSON from {@link alphasport.ui.Presentador}.
  */
 final class VistaAlineaciones {
 
     private static final double ANCHO_MAXIMO = 960;
     private static final double ALTO_MINIMO = 260;
     private static final double ALTO_MAXIMO = 470;
-    /** Lo que ocupan, alrededor de la cancha, la ventana, el marcador y las pestañas del detalle. */
+    // Space taken around the pitch by the window, the score and the detail tabs.
     private static final double ALTO_RESERVADO = 452;
     private static final double ANCHO_RESERVADO = 190;
 
@@ -53,13 +53,20 @@ final class VistaAlineaciones {
         javafx.geometry.Rectangle2D pantalla = javafx.stage.Screen.getPrimary().getVisualBounds();
         ancho = Math.min(ANCHO_MAXIMO, pantalla.getWidth() - ANCHO_RESERVADO);
         alto = Math.max(ALTO_MINIMO, Math.min(ALTO_MAXIMO, pantalla.getHeight() - ALTO_RESERVADO));
-        // A lo ancho caben cinco líneas por equipo y a lo alto cinco jugadores por línea (foto y nombre).
+        // Five lines per team fit across and five players per line (photo and name) fit down.
         anchoFicha = Math.floor(ancho * 0.094);
         altoFoto = Math.min(52, Math.floor(alto / 5 - 26));
         anchoFoto = Math.round(altoFoto * 3 / 4);
     }
 
-    /** @param edicion null = las fotos solo se ven (visitante) */
+    /**
+     * Builds the tab.
+     *
+     * @param alineaciones line-ups as JSON
+     * @param partido      match as JSON
+     * @param edicion      photo editing for the organizer, or {@code null} when photos are view-only (fan)
+     * @return the tab content
+     */
     static Node construir(Map<String, Object> alineaciones, Map<String, Object> partido, VistaDetallePartido.Edicion edicion) {
         return new VistaAlineaciones(partido, edicion).dibujar(m(alineaciones, "local"), m(alineaciones, "visitante"));
     }
@@ -88,8 +95,6 @@ final class VistaAlineaciones {
         return caja;
     }
 
-    /* ---------------------------------------------------------------- cancha */
-
     private void dibujarLineas(Pane cancha) {
         double w = ancho, h = alto, m = 12;
         Line medio = new Line(w / 2, m, w / 2, h - m);
@@ -109,13 +114,14 @@ final class VistaAlineaciones {
     }
 
     /**
-     * Coloca las líneas del equipo en su mitad: el portero junto a su arco y la última línea cerca del medio
-     * campo. Cada línea viene de izquierda a derecha vista por el equipo: el local mira hacia la derecha (su
-     * izquierda queda arriba) y el visitante hacia la izquierda (su izquierda queda abajo).
+     * Places the team's lines in its half: the goalkeeper by its goal and the last line near midfield. Each line
+     * comes left to right as seen by the team: home faces right (its left is at the top) and away faces left (its
+     * left is at the bottom).
      */
     private void ubicar(Pane cancha, Map<String, Object> alineacion, boolean local) {
         List<Object> lineas = lista(alineacion, "lineas");
-        double arco = 0.06, frente = 0.437; // fracción del ancho (equipo local)
+        // Fractions of the width, for the home team.
+        double arco = 0.06, frente = 0.437;
         int ultima = Math.max(1, lineas.size() - 1);
         for (int i = 0; i < lineas.size(); i++) {
             @SuppressWarnings("unchecked")
@@ -126,7 +132,8 @@ final class VistaAlineaciones {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> j = (Map<String, Object>) linea.get(k);
                 Node ficha = ficha(j, local);
-                double altoFicha = j == null ? 34 : altoFoto + 19; // foto y nombre, centrados en su puesto
+                // Photo and name, centered on the position.
+                double altoFicha = j == null ? 34 : altoFoto + 19;
                 ficha.setLayoutX((local ? x : 1 - x) * ancho - anchoFicha / 2);
                 ficha.setLayoutY(8 + (local ? y : 1 - y) * (alto - 16) - altoFicha / 2);
                 cancha.getChildren().add(ficha);
@@ -146,11 +153,12 @@ final class VistaAlineaciones {
         v.setMinWidth(anchoFicha);
         v.setPrefWidth(anchoFicha);
         v.setMaxWidth(anchoFicha);
-        if (j == null) { // las casillas por confirmar solo llevan «?»
+        // Unconfirmed slots only show «?».
+        if (j == null) {
             v.getChildren().add(dorsal);
             return v;
         }
-        // La foto tipo cédula (o «NN») con el borde del color del equipo y el dorsal en la esquina.
+        // ID-style photo (or «NN») with a team-colored border and the number in the corner.
         StackPane marco = new StackPane(Fotos.cedula(s(j, "foto"), anchoFoto));
         marco.getStyleClass().addAll("ficha-foto", clase);
         marco.setMaxSize(anchoFoto + 4, altoFoto + 4);
@@ -168,7 +176,7 @@ final class VistaAlineaciones {
         Label nombre = etiqueta(apellido(s(j, "nombre")), "ficha-nombre");
         nombre.setMaxWidth(anchoFicha);
         v.getChildren().addAll(conDorsal, nombre);
-        // Si salió en un cambio, el minuto va junto a la foto (no ocupa alto).
+        // If substituted, the minute sits beside the photo without taking height.
         l(partido, "cambios").stream().filter(x -> n(x, "sale") == n(j, "id")).findFirst().ifPresent(x -> {
             Label salio = etiqueta("↓" + n(x, "minuto") + "′", "ficha-sale");
             salio.setMinWidth(Label.USE_PREF_SIZE);
@@ -180,9 +188,7 @@ final class VistaAlineaciones {
         return v;
     }
 
-    /* ---------------------------------------------------------------- debajo de la cancha */
-
-    /** Datos del equipo: formación, estado de la alineación, cuerpo técnico, cambios y suplentes. */
+    /** Builds the team data: formation, line-up state, coaching staff, substitutions and bench. */
     private Node datosEquipo(String claveNombre, String claveId, Map<String, Object> al) {
         int idEquipo = n(partido, claveId);
         Label chip = etiqueta("Formación " + s(al, "formacion") + (b(al, "formacionElegida") ? "" : " (por defecto)"), "chip");
@@ -212,7 +218,7 @@ final class VistaAlineaciones {
     }
 
     private Node suplentes(Map<String, Object> al) {
-        // Un suspendido para este partido no puede estar en el banco.
+        // A player suspended for this match cannot be on the bench.
         List<Map<String, Object>> banco = l(al, "suplentes").stream()
                 .filter(j -> l(partido, "suspendidos").stream().noneMatch(x -> n(x, "jugador") == n(j, "id"))).toList();
         if (banco.isEmpty()) {
@@ -235,7 +241,7 @@ final class VistaAlineaciones {
         return etiqueta(texto, "campo-titulo");
     }
 
-    /** «Juan Carlos Pérez» -> «J. Pérez», para que quepa sobre la cancha. */
+    /** Shortens «Juan Carlos Pérez» to «J. Pérez» so it fits on the pitch. */
     private static String apellido(String nombre) {
         String[] partes = nombre.trim().split("\\s+");
         return partes.length < 2 ? nombre : partes[0].charAt(0) + ". " + partes[partes.length - 1];

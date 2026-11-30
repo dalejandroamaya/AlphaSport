@@ -25,9 +25,9 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * [REQ-07] Grupo «Votación del público» del editor del partido (administrador): cuántas horas dura (12, 24, 48 o
- * las que escriba), contadas desde el final del partido, y un botón para cerrarla antes de tiempo. Las horas se
- * guardan con el partido; el cierre es inmediato.
+ * [REQ-07] «Votación del público» group of the organizer's match editor in {@link Aplicacion}: how many hours the
+ * vote lasts (12, 24, 48 or a typed value) counted from the end of the match, and a button to close it early. The
+ * hours are saved with the match; closing is immediate.
  */
 final class EditorVotacion {
 
@@ -44,6 +44,12 @@ final class EditorVotacion {
     private final Button cerrar = boton("Cerrar votación ahora", "mini", "peligro");
     private final VBox nodo;
 
+    /**
+     * Builds the group for a match.
+     *
+     * @param app desktop application
+     * @param p   match as JSON
+     */
     EditorVotacion(Aplicacion app, Map<String, Object> p) {
         this.app = app;
         idPartido = n(p, "id");
@@ -88,7 +94,7 @@ final class EditorVotacion {
         nodo = new VBox(10, etiqueta("Votación del público", "sobretitulo"), ayuda, fila, estado);
         nodo.getStyleClass().add("grupo");
         dibujarEstado(p);
-        // Sin votación posible (W.O. o partido anterior a las votaciones) solo se explica por qué.
+        // When no vote is possible (walkover or a match older than votes) it only explains why.
         boolean sinVotacion = b(p, "jugado") && (TiempoVotacion.esWalkover(p) || TiempoVotacion.cierraEn(m(p, "votacion")) == 0);
         for (Node x : List.of(ayuda, fila)) {
             x.setVisible(!sinVotacion);
@@ -100,7 +106,11 @@ final class EditorVotacion {
         return nodo;
     }
 
-    /** Horas elegidas; null si lo escrito no sirve (ver {@link #error}). */
+    /**
+     * Returns the chosen hours.
+     *
+     * @return the hours, or {@code null} if the typed value is invalid (see {@link #error})
+     */
     Integer horas() {
         int i = tiempo.getSelectionModel().getSelectedIndex();
         if (i >= 0 && i < opciones.size()) {
@@ -113,6 +123,11 @@ final class EditorVotacion {
         return escritas < minimo || escritas > maximo ? null : escritas;
     }
 
+    /**
+     * Focuses the hours field and explains the valid range.
+     *
+     * @return the error message
+     */
     String error() {
         horas.requestFocus();
         return "El tiempo de votación debe estar entre " + minimo + " y " + maximo + " horas.";
