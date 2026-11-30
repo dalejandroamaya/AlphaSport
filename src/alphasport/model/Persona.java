@@ -15,6 +15,12 @@ public abstract class Persona implements Serializable {
     public Persona() {
     }
 
+    /**
+     * Creates a person.
+     *
+     * @param nombre    full name
+     * @param documento identity document
+     */
     public Persona(String nombre, String documento) {
         this.nombre = nombre;
         this.documento = documento;

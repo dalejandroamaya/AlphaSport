@@ -11,7 +11,9 @@ public class VotoJugador implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    /** Lowest score a vote can give. */
     public static final int MINIMO = 1;
+    /** Highest score a vote can give. */
     public static final int MAXIMO = 10;
 
     private final int idJugador;

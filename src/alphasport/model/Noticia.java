@@ -144,6 +144,10 @@ public class Noticia implements Serializable {
      * Reads a news item from a file. Files older than account sign-up store the role under its former name
      * ({@code ADMINISTRADOR} or {@code VISITANTE}); the reader hands it over as another enum and it is converted
      * by name with {@link Rol#desdeGuardado}.
+     *
+     * @param entrada serialized input
+     * @throws IOException            if the file cannot be read
+     * @throws ClassNotFoundException if a stored class is missing
      */
     @SuppressWarnings("unchecked")
     private void readObject(ObjectInputStream entrada) throws IOException, ClassNotFoundException {

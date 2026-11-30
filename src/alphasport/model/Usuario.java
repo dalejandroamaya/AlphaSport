@@ -45,6 +45,11 @@ public final class Usuario {
         return rol;
     }
 
+    /**
+     * Tells whether the user is an organizer.
+     *
+     * @return {@code true} for the organizer role
+     */
     public boolean esOrganizador() {
         return rol == Rol.ORGANIZADOR;
     }

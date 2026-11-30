@@ -151,7 +151,13 @@ public class Jugador extends Persona {
         return java.util.UUID.randomUUID().toString();
     }
 
-    /** Gives a new person code to players from older files, which lack it. */
+    /**
+     * Reads a player and gives a new person code to players from older files, which lack it.
+     *
+     * @param in serialized input
+     * @throws java.io.IOException    if the file cannot be read
+     * @throws ClassNotFoundException if a stored class is missing
+     */
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (codigoPersona == null || codigoPersona.isBlank()) {

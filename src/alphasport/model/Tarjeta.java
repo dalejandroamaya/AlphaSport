@@ -10,7 +10,9 @@ public class Tarjeta implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    /** Type of a yellow card. */
     public static final String AMARILLA = "Amarilla";
+    /** Type of a red card. */
     public static final String ROJA = "Roja";
 
     private int idEquipo;

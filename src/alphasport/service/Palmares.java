@@ -103,7 +103,8 @@ public class Palmares {
                 fila.golesFavor += f.getGolesFavor();
                 fila.golesContra += f.getGolesContra();
                 fila.puntos += f.getPuntos();
-                if (c.isTerminado()) { // solo los torneos terminados reparten titulos
+                // Only finished tournaments award titles.
+                if (c.isTerminado()) {
                     if (i == 0) {
                         fila.titulos++;
                     } else if (i == 1) {

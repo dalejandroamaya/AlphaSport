@@ -18,6 +18,7 @@ public enum Formacion {
     F_5_4_1("5-4-1");
 
    
+    /** Formation used when the coach chooses none. */
     public static final Formacion POR_DEFECTO = F_4_4_2;
 
     private final String texto;
