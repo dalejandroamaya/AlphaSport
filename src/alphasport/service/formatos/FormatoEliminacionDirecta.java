@@ -6,8 +6,8 @@ import alphasport.model.ConfiguracionTorneo;
 import alphasport.model.Fase;
 
 /**
- * Llave de eliminacion directa. Si los equipos no son potencia de 2
- * (4, 8, 16, 32...) los mejores sembrados pasan directo a la segunda ronda.
+ * Knockout format: a single bracket. When the number of teams is not a power of two (4, 8, 16, 32...), the best
+ * seeds go straight to the second round.
  */
 public class FormatoEliminacionDirecta extends FormatoCampeonato {
 
