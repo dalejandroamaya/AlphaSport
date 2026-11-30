@@ -6,14 +6,20 @@ import alphasport.persistence.RepositorioCampeonatos;
 import java.util.List;
 
 /**
- * Los campeonatos en curso en PostgreSQL: varias filas de torneos con situacion ACTUAL, cada una con su dueno
- * (propietario_id). Cada campeonato se abre con su propio {@link PostgresRepositorioCampeonato}, atado a su fila.
+ * PostgreSQL implementation of {@link RepositorioCampeonatos}: the active championships are the
+ * {@code torneos} rows with status {@code ACTUAL}, each with its owner ({@code propietario_id}). Every
+ * championship is opened through its own {@link PostgresRepositorioCampeonato} bound to its row.
  */
 public class PostgresRepositorioCampeonatos implements RepositorioCampeonatos {
 
     private final ConexionDB conexion;
     private final TorneoDAO torneos = new TorneoDAO();
 
+    /**
+     * Creates the repository on the given connection.
+     *
+     * @param conexion database connection
+     */
     public PostgresRepositorioCampeonatos(ConexionDB conexion) {
         this.conexion = conexion;
     }

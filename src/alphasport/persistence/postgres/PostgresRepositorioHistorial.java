@@ -9,15 +9,21 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Campeonatos archivados en PostgreSQL: cada uno es una copia completa con situacion ARCHIVADO.
+ * PostgreSQL implementation of {@link RepositorioHistorial}: each archived championship is a full copy stored
+ * as a {@code torneos} row with status {@code ARCHIVADO}, written and read through {@link CampeonatoDAO}.
  */
 public class PostgresRepositorioHistorial implements RepositorioHistorial {
 
     private final ConexionDB conexion;
     private final CampeonatoDAO campeonatos = new CampeonatoDAO();
-    /** Los archivados no cambian: se leen una vez y se vuelven a leer solo si su version es otra. */
+    // Archived championships do not change: each one is read again only when its version changes.
     private final Map<TorneoDAO.Cabecera, Campeonato> leidos = new HashMap<>();
 
+    /**
+     * Creates the repository on the given connection.
+     *
+     * @param conexion database connection
+     */
     public PostgresRepositorioHistorial(ConexionDB conexion) {
         this.conexion = conexion;
     }
