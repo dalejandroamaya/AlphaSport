@@ -1,9 +1,9 @@
 -- =====================================================================
---  Migracion 003 · un documento por jugador
---  En cada torneo, un numero de documento es de un solo jugador activo
---  (sin contar espacios ni mayusculas; sin documento se permite).
---  Necesita la migracion 002. Va en una transaccion y se puede repetir.
---  Si ya hay documentos repetidos no cambia nada y dice cuales son.
+--  Migration 003 · one document per player
+--  In each tournament, a document number belongs to a single active player
+--  (ignoring spaces and case; players without a document are allowed).
+--  Requires migration 002. Runs in a transaction and can be repeated.
+--  If repeated documents already exist, nothing changes and they are listed.
 -- =====================================================================
 BEGIN;
 
@@ -21,7 +21,7 @@ DECLARE
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'jugadores_documento_unico'
                AND conrelid = (current_schema() || '.jugadores')::regclass) THEN
-        RETURN; -- ya aplicada
+        RETURN; -- already applied
     END IF;
     SELECT string_agg(t.nombre || ': documento ' || x.documento || ' (' || x.quienes || ')', '; ')
       INTO repetidos
