@@ -10,12 +10,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** [REQ-07] Rutas de la votacion del publico: partidos abiertos, votar y cerrar la votacion. */
+/** [REQ-07] Public vote routes: open votes, casting votes and closing a vote, through {@link VotacionService}. */
 final class RutasVotacion implements ModuloRutas {
 
     private final VotacionService votacion;
     private final Presentador presentador;
 
+    /**
+     * Creates the module.
+     *
+     * @param votacion    voting service of the championship
+     * @param presentador turns results into JSON
+     */
     RutasVotacion(VotacionService votacion, Presentador presentador) {
         this.votacion = votacion;
         this.presentador = presentador;
@@ -23,7 +29,7 @@ final class RutasVotacion implements ModuloRutas {
 
     @Override
     public void registrar(Rutas<Rutas.Consulta> consultas, Rutas<Rutas.Accion> acciones) {
-        // votaciones/{dispositivo}: los partidos que este navegador o equipo puede votar ahora.
+        // votaciones/{device}: the matches this browser or computer can rate right now.
         consultas.conPrefijo(Permiso.VER, "votaciones/", p -> Presentador.mapa("ok", true, "votaciones", presentador.votaciones(p.resto())));
         acciones.con(Permiso.VOTAR_JUGADORES, "calificacion/votar", this::votar)
                 .con(Permiso.GESTIONAR_CAMPEONATO, "votacion/cerrar", p -> {
@@ -33,9 +39,9 @@ final class RutasVotacion implements ModuloRutas {
     }
 
     /**
-     * Voto del publico: {partido, dispositivo, votos: [{jugador, valor (1 a 10)}]} o, para un solo jugador,
-     * {partido, jugador, valor, dispositivo}. Solo votan los visitantes (permiso VOTAR_JUGADORES): el
-     * administrador ya influye en la nota del sistema al registrar goles y tarjetas.
+     * Casts a public vote: {@code {partido, dispositivo, votos: [{jugador, valor}]}} or, for one player,
+     * {@code {partido, jugador, valor, dispositivo}}. Only fans vote ({@code VOTAR_JUGADORES}); the organizer
+     * already shapes the system rating by recording goals and cards.
      */
     private Map<String, Object> votar(Peticion p) throws Exception {
         Map<Integer, Integer> notas = new LinkedHashMap<>();

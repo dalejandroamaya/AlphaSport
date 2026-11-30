@@ -23,14 +23,20 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Rutas de los partidos: el detalle (con sus calificaciones) y guardar la previa, el resultado, el W.O. o
- * borrarlo. Aqui solo se lee el JSON; las reglas las revisa ReglasPartido al guardar.
+ * Match routes: the detail with its ratings, and saving the pre-match data, the result, a walkover or clearing
+ * it. This class only reads the JSON; {@code ReglasPartido} checks the rules when saving.
  */
 final class RutasPartidos implements ModuloRutas {
 
     private final CampeonatoService servicio;
     private final Presentador presentador;
 
+    /**
+     * Creates the module.
+     *
+     * @param servicio    service of the championship
+     * @param presentador turns results into JSON
+     */
     RutasPartidos(CampeonatoService servicio, Presentador presentador) {
         this.servicio = servicio;
         this.presentador = presentador;
@@ -38,8 +44,8 @@ final class RutasPartidos implements ModuloRutas {
 
     @Override
     public void registrar(Rutas<Rutas.Consulta> consultas, Rutas<Rutas.Accion> acciones) {
-        // Detalle: partido/{id} o partido/{id}/{dispositivo}. El dispositivo (anonimo) solo sirve para mostrar en
-        // las calificaciones [REQ-07] lo que ya voto este navegador o equipo.
+        // partido/{id} or partido/{id}/{device}: the anonymous device id only marks, in the [REQ-07] ratings,
+        // what this browser or computer already voted.
         consultas.conPrefijo(Permiso.VER, "partido/", p -> {
             String[] partes = p.resto().split("/");
             int id = entero(partes[0]);
@@ -50,7 +56,7 @@ final class RutasPartidos implements ModuloRutas {
             guardarPartido(p.cuerpo());
             return p.listo(null);
         }).con(Permiso.GESTIONAR_CAMPEONATO, "partidos/programar", p -> {
-            // Cronograma automático: inicio (AAAA-MM-DD), dias (1 = lunes … 7 = domingo), horas, sedes y todos.
+            // Body: inicio (YYYY-MM-DD), dias (1 = Monday … 7 = Sunday), horas, sedes and todos.
             java.util.Set<java.time.DayOfWeek> dias = new java.util.HashSet<>();
             for (Object d : lista(p.cuerpo(), "dias")) {
                 dias.add(java.time.DayOfWeek.of(entero(d)));
@@ -76,7 +82,7 @@ final class RutasPartidos implements ModuloRutas {
         Map<String, Object> d = objeto(cuerpo, "datos");
         EstadoPartido estado = EstadoPartido.valueOf(texto(d, "estado"));
         if (estado == EstadoPartido.JUGADO || estado == EstadoPartido.EN_JUEGO) {
-            // «En juego»: el marcador, las tarjetas y los cambios se registran en vivo (sin penales).
+            // While live, score, cards and substitutions are recorded without penalties.
             boolean jugado = estado == EstadoPartido.JUGADO;
             datos.setEstado(estado);
             datos.setGolesLocal(Math.max(0, entero(d.get("gl"))));
@@ -88,15 +94,17 @@ final class RutasPartidos implements ModuloRutas {
             if (d.containsKey("cambios")) {
                 datos.setCambios(cambios(lista(d, "cambios")));
             }
-            if (d.containsKey("goles")) { // la carga rapida no envia los goles: se conservan
+            // Quick entry sends no goals, so the stored ones are kept.
+            if (d.containsKey("goles")) {
                 datos.setGoles(goles(lista(d, "goles")));
             }
         } else {
             datos.reiniciarResultado();
             datos.setEstado(estado);
-            leerTitulares(d, datos); // «Previa del partido»: el XI se elige antes de jugar
+            // The starting eleven is chosen in the pre-match screen, before the match.
+            leerTitulares(d, datos);
         }
-        // La formacion se elige antes del partido: se guarda en cualquier estado.
+        // The formation is chosen before the match, so it is saved in any state.
         if (d.containsKey("formacionLocal")) {
             datos.setFormaciones(formacion(texto(d, "formacionLocal")), formacion(texto(d, "formacionVisitante")));
         }
@@ -113,7 +121,8 @@ final class RutasPartidos implements ModuloRutas {
                 servicio.partidos().guardarPartido(id, datos, confirmado);
             }
             default -> {
-                if (d.containsKey("horasVotacion")) { // [REQ-07] cuanto dura la votacion (la carga rapida no lo envia)
+                // [REQ-07] Vote duration; quick entry does not send it.
+                if (d.containsKey("horasVotacion")) {
                     servicio.votacion().programarVotacion(datos, entero(d.get("horasVotacion")));
                 }
                 servicio.partidos().guardarPartido(id, datos, confirmado);
@@ -121,9 +130,7 @@ final class RutasPartidos implements ModuloRutas {
         }
     }
 
-    /* Lectura del JSON del partido: solo convierte. Las reglas (XI, minutos, cambios, goles y tarjetas) las
-       revisa ReglasPartido al guardar, igual para el escritorio y la web. */
-
+    // The readers below only convert JSON; ReglasPartido checks the rules on save, for desktop and web alike.
     private ArrayList<Tarjeta> tarjetas(List<Object> lista) {
         ArrayList<Tarjeta> tarjetas = new ArrayList<>();
         for (Object o : lista) {
@@ -137,7 +144,7 @@ final class RutasPartidos implements ModuloRutas {
         return tarjetas;
     }
 
-    /** XI inicial de los dos equipos, si viene en la petición (la carga rápida no lo envía: se conserva). */
+    /** Reads both starting elevens when present; quick entry does not send them, so the stored ones are kept. */
     private void leerTitulares(Map<String, Object> d, Partido datos) {
         if (d.containsKey("titularesLocal")) {
             datos.setTitulares(enteros(lista(d, "titularesLocal")), enteros(lista(d, "titularesVisitante")));
@@ -166,7 +173,8 @@ final class RutasPartidos implements ModuloRutas {
         for (Object o : lista) {
             Map<String, Object> g = mapa(o);
             boolean enContra = Boolean.TRUE.equals(g.get("enContra"));
-            int idAsistente = g.get("asistente") == null || enContra ? Gol.SIN_ASISTENCIA : entero(g.get("asistente")); // un autogol no tiene
+            // An own goal has no assist.
+            int idAsistente = g.get("asistente") == null || enContra ? Gol.SIN_ASISTENCIA : entero(g.get("asistente"));
             goles.add(new Gol(entero(g.get("equipo")), g.get("minuto") == null ? 0 : entero(g.get("minuto")),
                     jugador(g.get("autor"), "Uno de los goles"), enContra,
                     idAsistente == Gol.SIN_ASISTENCIA ? null : jugador(idAsistente, "La asistencia de un gol")));
@@ -175,7 +183,7 @@ final class RutasPartidos implements ModuloRutas {
         return goles;
     }
 
-    /** Jugador por id; si ya no esta en ninguna plantilla, el dato no se puede leer. */
+    /** Finds a player by id; a player no longer in any squad makes the data unreadable. */
     private Jugador jugador(Object id, String que) {
         Jugador j = ReglasPartido.buscarJugador(servicio.getCampeonato(), entero(id));
         if (j == null) {
@@ -184,7 +192,7 @@ final class RutasPartidos implements ModuloRutas {
         return j;
     }
 
-    /** La fecha se guarda como DATE: aaaa-mm-dd o «Por definir». */
+    /** Normalizes a date for the DATE column: {@code yyyy-mm-dd} or {@code Por definir}. */
     private static String fecha(String texto) {
         if (texto.isBlank() || texto.equals("Por definir")) {
             return "Por definir";
@@ -196,7 +204,7 @@ final class RutasPartidos implements ModuloRutas {
         }
     }
 
-    /** La hora se guarda como TIME: hh:mm en 24 horas o vacia. */
+    /** Normalizes a time for the TIME column: 24-hour {@code hh:mm}, or empty. */
     private static String hora(String texto) {
         String t = texto.trim();
         if (t.isEmpty()) {
@@ -208,7 +216,7 @@ final class RutasPartidos implements ModuloRutas {
         return t.length() == 4 ? "0" + t : t;
     }
 
-    /** Valida el texto de una formacion ("" = sin definir). */
+    /** Checks a formation text; an empty text means no formation. */
     private static String formacion(String texto) {
         if (texto.isBlank()) {
             return "";

@@ -6,13 +6,19 @@ import alphasport.service.SesionService;
 import java.util.Map;
 
 /**
- * «Mi perfil» (Organizador y Aficionado): ver y editar datos, cambiar la contraseña y verificar el correo. La
- * cuenta sale SIEMPRE de la sesion; un «usuario» que venga en el cuerpo de la peticion se ignora.
+ * «Mi perfil» routes for organizers and fans: view and edit data, change the password and verify the email
+ * through {@link PerfilService}. The account always comes from the session; a {@code usuario} field in the body
+ * is ignored.
  */
 final class RutasPerfil implements ModuloRutas {
 
     private final SesionService sesion;
 
+    /**
+     * Creates the module.
+     *
+     * @param sesion session service that provides the profile service
+     */
     RutasPerfil(SesionService sesion) {
         this.sesion = sesion;
     }
@@ -40,7 +46,6 @@ final class RutasPerfil implements ModuloRutas {
           });
     }
 
-    /** El usuario de la sesion abierta (nunca el del cuerpo). */
     private static String usuario(Peticion p) {
         return p.api().getUsuarioActual().getNombre();
     }
