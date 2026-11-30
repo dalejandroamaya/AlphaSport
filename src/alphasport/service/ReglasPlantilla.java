@@ -10,8 +10,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Reglas de las plantillas que valen para todo el campeonato. Hoy: un numero de documento identifica a un solo
- * jugador, en cualquier equipo. La base de datos lo refuerza con la restriccion jugadores_documento_unico.
+ * Squad rules that apply to the whole championship: document format, a minimum squad to start, and one document
+ * number per player across all teams. The database also enforces uniqueness with the
+ * {@code jugadores_documento_unico} constraint.
  */
 public final class ReglasPlantilla {
 
@@ -19,19 +20,24 @@ public final class ReglasPlantilla {
     }
 
     /**
-     * Documento como se guarda: sin espacios al inicio ni al final y con un solo espacio entre sus partes
-     * («  12 345 » queda «12 345»). Null queda vacio.
+     * Cleans a document as it is stored: trimmed and with single spaces between its parts.
+     *
+     * @param documento document as typed
+     * @return the cleaned document, or {@code ""} for {@code null}
      */
     public static String limpiarDocumento(String documento) {
         return documento == null ? "" : documento.trim().replaceAll("\\s+", " ");
     }
 
-    /** Jugadores que necesita cada equipo para iniciar el campeonato: los del XI titular. */
+    /** Players each team needs to start the championship: a full starting eleven. */
     public static final int MINIMO_JUGADORES = 11;
 
     /**
-     * Problema del documento, o null si sirve: vacío (la persona no lo tiene) o solo números, de 5 a 12 dígitos.
-     * Los espacios y puntos que se escriban para separar («1.234.567») no cuentan.
+     * Explains why a document is invalid. A valid document is empty (the person has none) or 5 to 12 digits;
+     * spaces and dots used as separators do not count.
+     *
+     * @param documento document as typed
+     * @return the problem, or {@code null} if it is valid
      */
     public static String problemaDocumento(String documento) {
         String d = documento == null ? "" : documento.replaceAll("[\\s.]", "");
@@ -41,12 +47,24 @@ public final class ReglasPlantilla {
         return d.matches(".*\\D.*") ? "debe tener solo números, sin letras ni signos" : "debe tener de 5 a 12 dígitos";
     }
 
-    /** Documento como se guarda cuando es válido: solo los dígitos. */
+    /**
+     * Returns a valid document as it is stored: digits only.
+     *
+     * @param documento document as typed
+     * @return the document without spaces or dots
+     */
     public static String soloDigitos(String documento) {
         return documento == null ? "" : documento.replaceAll("[\\s.]", "");
     }
 
-    /** Revisa que los documentos del DT y de cada jugador sean números (los repetidos los revisa validarDocumentos). */
+    /**
+     * Checks that the documents of the coach and every player are numeric; duplicates are checked by
+     * {@link #validarDocumentos}.
+     *
+     * @param dt        coach, or {@code null}
+     * @param plantilla squad to check
+     * @throws ReglaNegocioException naming the first invalid document
+     */
     public static void validarFormatoDocumentos(alphasport.model.DirectorTecnico dt, List<Jugador> plantilla) {
         if (dt != null) {
             String p = problemaDocumento(dt.getDocumento());
@@ -62,7 +80,12 @@ public final class ReglasPlantilla {
         }
     }
 
-    /** Para iniciar: cada equipo con al menos {@link #MINIMO_JUGADORES} jugadores (si no, no puede armar su XI). */
+    /**
+     * Checks that every active team has at least {@link #MINIMO_JUGADORES} players, enough for its starting eleven.
+     *
+     * @param c championship about to start
+     * @throws ReglaNegocioException naming the first team with too few players
+     */
     public static void validarParaIniciar(Campeonato c) {
         for (Equipo e : c.getEquiposActivos()) {
             int n = e.getJugadores().size();
@@ -74,18 +97,23 @@ public final class ReglasPlantilla {
     }
 
     /**
-     * Documento para comparar: sin ningun espacio y en mayusculas, asi «12 345», «12345» y « 12345 » son el mismo.
-     * Vacio si el jugador no tiene documento (varios jugadores pueden no tenerlo).
+     * Normalizes a document for comparison: no spaces and upper case, so {@code 12 345} and {@code 12345} match.
+     *
+     * @param documento document as stored
+     * @return the comparison key, or {@code ""} if the player has no document (several players may lack one)
      */
     public static String claveDocumento(String documento) {
         return documento == null ? "" : documento.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
     }
 
     /**
-     * Revisa la plantilla que se va a guardar para {@code equipo} (null si es un equipo nuevo): ningun documento
-     * se repite dentro de ella ni con los jugadores de los demas equipos del campeonato.
+     * Checks the squad about to be saved for a team: no document repeats inside it or with the players of the
+     * other teams of the championship.
      *
-     * @throws ReglaNegocioException con el documento repetido y a quien pertenece
+     * @param c         championship
+     * @param equipo    team being saved, or {@code null} for a new team
+     * @param plantilla squad to save
+     * @throws ReglaNegocioException naming the repeated document and who owns it
      */
     public static void validarDocumentos(Campeonato c, Equipo equipo, List<Jugador> plantilla) {
         Map<String, String> enUso = new HashMap<>();
@@ -118,7 +146,12 @@ public final class ReglasPlantilla {
         }
     }
 
-    /** Documentos (ya normalizados) de todos los jugadores del campeonato. */
+    /**
+     * Collects the normalized documents of every player of the championship.
+     *
+     * @param c championship
+     * @return the documents in use
+     */
     public static Set<String> documentosEnUso(Campeonato c) {
         Set<String> claves = new java.util.HashSet<>();
         c.getEquipos().forEach(e -> e.getJugadores().forEach(j -> claves.add(claveDocumento(j.getDocumento()))));

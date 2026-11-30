@@ -10,17 +10,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Estadisticas GLOBALES del campeonato (todas las fases): goleadores, asistidores,
- * valla menos vencida y juego limpio acumulado. Las estadisticas de UN partido
- * no viven aqui: se muestran en el detalle del partido.
- *
- * Igual que la tabla de posiciones, todo se calcula a partir de los partidos
- * jugados cada vez (no se acumula nada), asi corregir un partido deja todo bien.
- * La valla y el juego limpio reutilizan la tabla general de {@link ResumenCampeonato}.
+ * Championship-wide statistics across all phases: top scorers, assists, best defence and accumulated fair play.
+ * Single-match statistics belong to the match detail. Like the standings, everything is recomputed from the
+ * played matches, so correcting a match keeps it right; defence and fair play reuse the overall table of
+ * {@link ResumenCampeonato}.
  */
 public class EstadisticasCampeonato {
 
-    /** Fila de goleadores / asistidores: un jugador con sus goles y asistencias. */
+    /** Row of the scorers and assists tables: a player with goals and assists. */
     public static final class FilaJugador {
 
         private final int idJugador;
@@ -68,13 +65,28 @@ public class EstadisticasCampeonato {
         }
     }
 
-    /** Un gol con el partido donde se anoto (para auditar y corregir). */
+    /**
+     * A goal with the match where it was scored, used to review and correct goals.
+     *
+     * @param partido match
+     * @param gol     goal
+     */
     public record RegistroGol(Partido partido, Gol gol) {
     }
 
-    /** Fila de valla menos vencida: la fila de la tabla general mas las vallas invictas. */
+    /**
+     * Row of the best-defence table: the overall table row plus clean sheets.
+     *
+     * @param fila           row of the overall table
+     * @param vallasInvictas matches without conceding
+     */
     public record FilaValla(FilaTabla fila, int vallasInvictas) {
 
+        /**
+         * Computes the goals conceded per match.
+         *
+         * @return the average, or {@code 0} without matches
+         */
         public double promedio() {
             return fila.getJugados() == 0 ? 0 : fila.getGolesContra() / (double) fila.getJugados();
         }
@@ -88,13 +100,19 @@ public class EstadisticasCampeonato {
     private final List<FilaTabla> fairPlay;
     private int golesSinAutor;
 
+    /**
+     * Computes every statistic from the played matches of the championship.
+     *
+     * @param campeonato championship
+     */
     public EstadisticasCampeonato(Campeonato campeonato) {
         this.campeonato = campeonato;
         Map<Integer, FilaJugador> porJugador = new LinkedHashMap<>();
         Map<Integer, Integer> invictas = new LinkedHashMap<>();
         for (Partido p : campeonato.getPartidos()) {
             if (!p.isJugado()) {
-                continue; // como en la tabla: un partido «En juego» todavia no cuenta
+                // As in the standings, a live match does not count yet.
+                continue;
             }
             if (p.getGolesVisitante() == 0) {
                 invictas.merge(p.getIdLocal(), 1, Integer::sum);
@@ -105,7 +123,8 @@ public class EstadisticasCampeonato {
             golesSinAutor += p.getGolesLocal() + p.getGolesVisitante() - p.getGoles().size();
             for (Gol g : p.getGoles()) {
                 registroGoles.add(new RegistroGol(p, g));
-                if (!g.isEnContra()) { // un autogol no cuenta para el goleador
+                // An own goal does not count for the scorer.
+                if (!g.isEnContra()) {
                     fila(porJugador, g.getIdAutor(), g.getNombreAutor(), g.getDorsalAutor(), g.getIdEquipo()).goles++;
                 }
                 if (g.tieneAsistencia()) {
@@ -126,13 +145,13 @@ public class EstadisticasCampeonato {
 
         List<FilaTabla> general = new ResumenCampeonato(campeonato).getTablaGeneral().stream()
                 .filter(f -> f.getJugados() > 0).toList();
-        // Valla: menos goles recibidos POR PARTIDO (igual que el premio del historial), luego menos goles en total.
+        // Best defence: fewest goals conceded per match (as the history award), then fewest in total.
         this.valla = general.stream().map(f -> new FilaValla(f, invictas.getOrDefault(f.getIdEquipo(), 0)))
                 .sorted(Comparator.comparingDouble(FilaValla::promedio)
                         .thenComparingInt(v -> v.fila().getGolesContra())
                         .thenComparing(Comparator.comparingInt(FilaValla::vallasInvictas).reversed()))
                 .toList();
-        // Juego limpio: menos puntos (amarilla = 1, roja = 3) por partido, luego menos en total.
+        // Fair play: fewest points (yellow = 1, red = 3) per match, then fewest in total.
         this.fairPlay = general.stream()
                 .sorted(Comparator.comparingDouble((FilaTabla f) -> f.getPuntosFairPlay() / (double) f.getJugados())
                         .thenComparingInt(FilaTabla::getPuntosFairPlay))
@@ -140,7 +159,7 @@ public class EstadisticasCampeonato {
     }
 
     private FilaJugador fila(Map<Integer, FilaJugador> mapa, int id, String nombre, int dorsal, int idEquipoDelGol) {
-        // El equipo del jugador: el del gol; en un autogol el autor es del rival (pero el autogol no suma goles).
+        // The player's team is looked up in the squads; the goal's team is only a fallback.
         return mapa.computeIfAbsent(id, k -> {
             int idEquipo = equipoDe(id, idEquipoDelGol);
             return new FilaJugador(id, nombre, dorsal, idEquipo, campeonato.nombreDe(idEquipo));
@@ -153,28 +172,56 @@ public class EstadisticasCampeonato {
                 .map(e -> e.getId()).findFirst().orElse(porDefecto);
     }
 
+    /**
+     * Returns the top scorers, most goals first.
+     *
+     * @return players with at least one goal
+     */
     public List<FilaJugador> getGoleadores() {
         return goleadores;
     }
 
+    /**
+     * Returns the assist leaders, most assists first.
+     *
+     * @return players with at least one assist
+     */
     public List<FilaJugador> getAsistidores() {
         return asistidores;
     }
 
-    /** Todos los goles registrados, en el orden del fixture. */
+    /**
+     * Returns every recorded goal in fixture order.
+     *
+     * @return the goals with their matches
+     */
     public List<RegistroGol> getRegistroGoles() {
         return registroGoles;
     }
 
-    /** Goles del marcador que todavia no tienen autor registrado (para avisar al administrador). */
+    /**
+     * Counts the goals in the scores that still have no scorer recorded, so the organizer can be warned.
+     *
+     * @return the goals without scorer
+     */
     public int getGolesSinAutor() {
         return golesSinAutor;
     }
 
+    /**
+     * Returns the best-defence table.
+     *
+     * @return teams ordered by goals conceded per match
+     */
     public List<FilaValla> getVallaMenosVencida() {
         return valla;
     }
 
+    /**
+     * Returns the fair-play table.
+     *
+     * @return teams ordered by card points per match
+     */
     public List<FilaTabla> getFairPlay() {
         return fairPlay;
     }

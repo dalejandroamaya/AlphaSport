@@ -10,15 +10,15 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Genera equipos de prueba con plantilla completa (20 jugadores), director
- * tecnico y estadio a partir de una semilla: la misma semilla produce siempre
- * los mismos datos. La version web (web/js/service/datosPrueba.js) usa el
- * mismo algoritmo, asi que ambas generan exactamente los mismos equipos.
- * Todos los nombres y documentos son inventados.
+ * Generates test teams with a full squad of 20 players, coach and stadium from a seed; the same seed always
+ * produces the same data. The web version ({@code web/js/service/datosPrueba.js}) uses the same algorithm, so
+ * both generate exactly the same teams. All names and documents are made up.
  */
 public final class DatosPrueba {
 
+    /** Maximum number of teams that can be generated. */
     public static final int MAXIMO_EQUIPOS = 32;
+    /** Players in each generated squad. */
     public static final int JUGADORES_POR_EQUIPO = 20;
 
     static final String[] EQUIPOS = {
@@ -56,7 +56,7 @@ public final class DatosPrueba {
 
     static final String[] PAISES = {"Colombia", "Argentina", "Uruguay", "México", "Chile", "Perú", "España", "Brasil", "Ecuador", "Paraguay"};
 
-    /** Once titular con los dorsales clasicos y nueve suplentes. */
+    /** Positions of the starting eleven in classic shirt-number order; nine substitutes follow. */
     static final String[] TITULARES = {
         "Portero", "Lateral derecho", "Lateral izquierdo", "Defensa central", "Mediocampista defensivo", "Defensa central",
         "Extremo derecho", "Mediocampista central", "Delantero centro", "Mediocampista ofensivo", "Extremo izquierdo"
@@ -69,11 +69,18 @@ public final class DatosPrueba {
     private DatosPrueba() {
     }
 
-    /** Equipo generado (sin id: lo asigna el campeonato al guardarlo). */
+    /**
+     * Generated team; it has no id until the championship stores it.
+     *
+     * @param nombre    team name
+     * @param estadio   stadium name
+     * @param dt        coach
+     * @param jugadores squad
+     */
     public record EquipoPrueba(String nombre, String estadio, DirectorTecnico dt, ArrayList<Jugador> jugadores) {
     }
 
-    /** Generador pseudoaleatorio mulberry32 (identico al de la version web). */
+    /** Mulberry32 pseudo-random generator, identical to the web version so both produce the same data. */
     static final class Azar {
 
         private int estado;
@@ -109,9 +116,13 @@ public final class DatosPrueba {
     }
 
     /**
-     * Crea {@code cantidad} equipos nuevos (sin repetir nombres ya usados) y una
-     * plantilla para cada uno de los {@code porCompletar} equipos existentes.
-     * Devuelve primero los equipos nuevos y despues las plantillas extra.
+     * Creates new teams without repeating names already in use, plus a squad for each existing team to complete.
+     *
+     * @param semilla       seed; the same seed gives the same data
+     * @param cantidad      number of new teams
+     * @param nombresUsados team names already in the championship
+     * @param porCompletar  number of existing teams that need a squad
+     * @return the new teams first, then the extra squads
      */
     public static Resultado generar(long semilla, int cantidad, Collection<String> nombresUsados, int porCompletar) {
         Azar azar = new Azar(semilla);
@@ -139,6 +150,12 @@ public final class DatosPrueba {
         return new Resultado(nuevos, plantillas);
     }
 
+    /**
+     * Generated data.
+     *
+     * @param equipos    new teams
+     * @param plantillas squads for the existing teams that needed one
+     */
     public record Resultado(ArrayList<EquipoPrueba> equipos, ArrayList<ArrayList<Jugador>> plantillas) {
     }
 

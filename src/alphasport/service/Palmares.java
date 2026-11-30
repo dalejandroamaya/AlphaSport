@@ -6,13 +6,12 @@ import java.util.List;
 import alphasport.model.Campeonato;
 
 /**
- * Palmares historico: suma lo que cada equipo logro en todos los
- * campeonatos del historial (titulos, subcampeonatos, partidos, puntos...).
- * Los equipos se reconocen por su nombre, porque cada campeonato tiene sus
- * propios ids.
+ * All-time record: adds up what each team achieved across every archived championship (titles, runner-up places,
+ * matches, points). Teams are matched by name because every championship has its own ids.
  */
 public class Palmares {
 
+    /** Accumulated record of one team. */
     public static class Fila {
 
         private final String equipo;
@@ -81,6 +80,12 @@ public class Palmares {
         }
     }
 
+    /**
+     * Computes the all-time record of every team.
+     *
+     * @param campeonatos archived championships
+     * @return one row per team name
+     */
     public static ArrayList<Fila> calcular(List<Campeonato> campeonatos) {
         LinkedHashMap<String, Fila> filas = new LinkedHashMap<>();
         for (Campeonato c : campeonatos) {
