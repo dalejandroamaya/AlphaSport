@@ -19,58 +19,93 @@ import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 
 /**
- * Fotos de los jugadores y escudos de los equipos.
- *
- * Toda foto se normaliza antes de guardarse, asi se ven ordenadas en cualquier pantalla:
+ * Player photos and team crests, stored through a {@link RepositorioFotos}. Every image is normalized before it
+ * is stored so it looks consistent on any screen:
  * <ul>
- * <li><b>Jugador, tipo cedula</b>: vertical 3:4, recortada al centro (un poco hacia arriba,
- * donde suele estar la cara) y reducida a 240 x 320 px en JPG.</li>
- * <li><b>Escudo</b>: se encaja completo (sin recortar) en un cuadrado de 256 x 256 px con
- * fondo transparente, en PNG.</li>
+ * <li><b>Player, ID style</b>: portrait 3:4, cropped at the centre (slightly towards the top, where the face
+ * usually is) and reduced to 240 x 320 px as JPG.</li>
+ * <li><b>Crest</b>: fitted whole, without cropping, into a transparent 256 x 256 px square as PNG.</li>
  * </ul>
- * La interfaz envia la imagen como «data URL» (igual que las fotos de noticias). Se acepta
- * JPG, PNG o GIF de hasta 5 MB y 40 megapixeles; las fotos de celular se enderezan
- * segun su orientacion EXIF.
+ * The screens send the image as a data URL, like news photos. JPG, PNG or GIF up to 5 MB and 40 megapixels are
+ * accepted, and phone photos are straightened according to their EXIF orientation.
  */
 public class FotosService {
 
+    /** Width of an ID-style player photo in pixels. */
     public static final int ANCHO_CEDULA = 240;
+    /** Height of an ID-style player photo in pixels. */
     public static final int ALTO_CEDULA = 320;
+    /** Side of a crest in pixels. */
     public static final int LADO_ESCUDO = 256;
-    /** Mas pixeles que esto no se abre (evita que una imagen gigante agote la memoria). */
+    /** Largest image that is opened, so a huge image cannot exhaust memory. */
     public static final long MAXIMO_PIXELES = 40_000_000L;
-    /** Nombre valido de una foto guardada (lo demas se rechaza: nada de rutas). */
+    // Valid stored names; anything else, including paths, is rejected.
     private static final String PATRON_NOMBRE = "(jugador|escudo)-[a-z0-9]{12}\\.(jpg|png)";
 
     private final RepositorioFotos repositorio;
 
+    /**
+     * Creates the service on a photo store.
+     *
+     * @param repositorio where photos are stored
+     */
     public FotosService(RepositorioFotos repositorio) {
         this.repositorio = repositorio;
     }
 
-    /** true si el texto es una foto nueva enviada por la interfaz (no el nombre de una ya guardada). */
+    /**
+     * Tells whether a value is a new photo sent by a screen rather than the name of a stored one.
+     *
+     * @param valor value sent by the screen
+     * @return {@code true} for a data URL
+     */
     public static boolean esNueva(String valor) {
         return valor != null && valor.startsWith("data:");
     }
 
-    /** true si el texto es el nombre de una foto ya guardada. */
+    /**
+     * Tells whether a value is the name of a stored photo.
+     *
+     * @param nombre value to check
+     * @return {@code true} if it matches the generated name pattern
+     */
     public static boolean esNombreValido(String nombre) {
         return nombre != null && nombre.matches(PATRON_NOMBRE);
     }
 
-    /** Recorta la foto al formato cedula, la guarda y devuelve su nombre. */
+    /**
+     * Crops a player photo to the ID format and stores it.
+     *
+     * @param dataUrl photo as a data URL
+     * @return the stored name
+     * @throws ReglaNegocioException if the image is missing, invalid, too large or cannot be processed
+     * @throws PersistenciaException if the store rejects it
+     */
     public String guardarJugador(String dataUrl) throws PersistenciaException {
         return repositorio.guardar(tipoCedula(leer(dataUrl)), "jugador", "jpg");
     }
 
-    /** Encaja el escudo en el cuadrado, lo guarda y devuelve su nombre. */
+    /**
+     * Fits a crest into its square and stores it.
+     *
+     * @param dataUrl crest as a data URL
+     * @return the stored name
+     * @throws ReglaNegocioException if the image is missing, invalid, too large or cannot be processed
+     * @throws PersistenciaException if the store rejects it
+     */
     public String guardarEscudo(String dataUrl) throws PersistenciaException {
         return repositorio.guardar(escudo(leer(dataUrl)), "escudo", "png");
     }
 
     /**
-     * Resuelve el valor que manda la interfaz para una foto: una nueva (data URL) se guarda,
-     * el nombre de una ya guardada se conserva y cualquier otra cosa (o "") queda sin foto.
+     * Resolves the photo value sent by a screen: a new data URL is stored, the name of a stored photo is kept,
+     * and anything else means no photo.
+     *
+     * @param valor    value sent by the screen
+     * @param esEscudo whether it is a crest rather than a player photo
+     * @return the stored name, or {@code ""} for no photo
+     * @throws ReglaNegocioException if a new image is invalid
+     * @throws PersistenciaException if the store rejects it
      */
     public String resolver(String valor, boolean esEscudo) throws PersistenciaException {
         if (esNueva(valor)) {
@@ -79,14 +114,24 @@ public class FotosService {
         return esNombreValido(valor) ? valor : "";
     }
 
-    /** Bytes de una foto guardada (null si el nombre no es valido o no existe). */
+    /**
+     * Reads a stored photo.
+     *
+     * @param nombre stored name
+     * @return the bytes, or {@code null} if the name is invalid or the photo does not exist
+     * @throws PersistenciaException if the store cannot be read
+     */
     public byte[] leerGuardada(String nombre) throws PersistenciaException {
         return esNombreValido(nombre) ? repositorio.leer(nombre) : null;
     }
 
-    /* ---------------------------------------------------------------- lectura */
-
-    /** Decodifica la data URL y la abre como imagen (ya enderezada). */
+    /**
+     * Decodes a data URL into an image straightened by its EXIF orientation.
+     *
+     * @param dataUrl image as a data URL
+     * @return the image
+     * @throws ReglaNegocioException if the image is missing, WEBP, damaged, empty or larger than {@link #MAXIMO_PIXELES}
+     */
     static BufferedImage leer(String dataUrl) {
         NoticiasService.Imagen imagen = NoticiasService.imagenDesdeDataUrl(dataUrl);
         if (imagen == null) {
@@ -124,19 +169,24 @@ public class FotosService {
         return enderezar(img, orientacionExif(imagen.datos()));
     }
 
-    /* ---------------------------------------------------------------- formatos */
-
-    /** Vertical 3:4, recortada al centro (con la cara arriba) y reducida a 240 x 320, en JPG. */
+    /**
+     * Crops an image to portrait 3:4 at the centre, slightly towards the top, and reduces it to 240 x 320 JPG.
+     *
+     * @param img source image
+     * @return the JPG bytes
+     * @throws ReglaNegocioException if the image cannot be encoded
+     */
     static byte[] tipoCedula(BufferedImage img) {
         int w = img.getWidth(), h = img.getHeight();
         double proporcion = (double) ANCHO_CEDULA / ALTO_CEDULA;
         int cx, cy, cw, ch;
-        if ((double) w / h > proporcion) { // mas ancha que una cedula: se recortan los lados
+        // Wider than an ID photo: crop the sides; taller: crop the bottom and a little of the top.
+        if ((double) w / h > proporcion) {
             ch = h;
             cw = Math.max(1, (int) Math.round(h * proporcion));
             cx = (w - cw) / 2;
             cy = 0;
-        } else {                             // mas alta: se recorta abajo y un poco arriba
+        } else {
             cw = w;
             ch = Math.max(1, (int) Math.round(w / proporcion));
             cx = 0;
@@ -145,14 +195,21 @@ public class FotosService {
         BufferedImage recorte = img.getSubimage(cx, cy, Math.min(cw, w - cx), Math.min(ch, h - cy));
         BufferedImage destino = new BufferedImage(ANCHO_CEDULA, ALTO_CEDULA, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = destino.createGraphics();
-        g.setColor(Color.WHITE); // las PNG con transparencia quedan sobre fondo blanco, como una cedula
+        // Transparent PNGs end up on a white background, like an ID photo.
+        g.setColor(Color.WHITE);
         g.fillRect(0, 0, ANCHO_CEDULA, ALTO_CEDULA);
         dibujar(g, reducir(recorte, ANCHO_CEDULA, ALTO_CEDULA), 0, 0, ANCHO_CEDULA, ALTO_CEDULA);
         g.dispose();
         return jpg(destino, 0.88f);
     }
 
-    /** El escudo completo, centrado en un cuadrado transparente de 256 x 256, en PNG. */
+    /**
+     * Fits a whole crest, centred, into a transparent 256 x 256 PNG.
+     *
+     * @param img source image
+     * @return the PNG bytes
+     * @throws ReglaNegocioException if the image cannot be encoded
+     */
     static byte[] escudo(BufferedImage img) {
         int margen = 8, caja = LADO_ESCUDO - 2 * margen;
         double escala = Math.min((double) caja / img.getWidth(), (double) caja / img.getHeight());
@@ -171,7 +228,7 @@ public class FotosService {
         return salida.toByteArray();
     }
 
-    /** Reduce a la mitad varias veces antes del ultimo paso: mas nitido que reducir de golpe. */
+    /** Halves the image repeatedly before the last step, which is sharper than one large reduction. */
     private static BufferedImage reducir(BufferedImage img, int w, int h) {
         BufferedImage actual = aArgb(img);
         while (actual.getWidth() / 2 >= w && actual.getHeight() / 2 >= h) {
@@ -219,9 +276,13 @@ public class FotosService {
         return bytes.toByteArray();
     }
 
-    /* ---------------------------------------------------------------- orientacion de las fotos de celular */
-
-    /** Gira la imagen segun la etiqueta EXIF (3 = 180°, 6 = 90° a la derecha, 8 = 90° a la izquierda). */
+    /**
+     * Rotates the image according to the EXIF orientation tag (3 = 180°, 6 = 90° clockwise, 8 = 90° anticlockwise).
+     *
+     * @param img         image as decoded
+     * @param orientacion EXIF orientation value
+     * @return the straightened image, or the same image when no rotation applies
+     */
     static BufferedImage enderezar(BufferedImage img, int orientacion) {
         int grados = switch (orientacion) {
             case 3, 4 -> 180;
@@ -243,7 +304,12 @@ public class FotosService {
         return destino;
     }
 
-    /** Valor de la etiqueta EXIF «Orientation» de un JPG (1 si no tiene). */
+    /**
+     * Reads the EXIF {@code Orientation} tag of a JPG.
+     *
+     * @param d image bytes
+     * @return the orientation value, or {@code 1} if there is none or it cannot be read
+     */
     static int orientacionExif(byte[] d) {
         try {
             if (d.length < 4 || (d[0] & 0xFF) != 0xFF || (d[1] & 0xFF) != 0xD8) {
@@ -267,12 +333,13 @@ public class FotosService {
                     return 1;
                 }
                 if (marca == 0xDA) {
-                    return 1; // empieza la imagen: ya no hay EXIF
+                    // Image data starts here, so there is no EXIF segment.
+                    return 1;
                 }
                 i += 2 + largo;
             }
         } catch (ArrayIndexOutOfBoundsException e) {
-            // EXIF incompleto: se usa la foto como viene
+            // Truncated EXIF: the photo is used as it comes.
         }
         return 1;
     }
