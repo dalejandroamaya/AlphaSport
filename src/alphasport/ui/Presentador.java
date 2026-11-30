@@ -32,16 +32,29 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Traduce el estado del servicio al formato JSON que dibuja la interfaz web.
+ * Turns the state of a {@link CampeonatoService} into the JSON maps the interfaces draw: catalog, championship
+ * state, match detail, [REQ-07] ratings, history and news. The route modules and {@link ApiControlador} use it;
+ * it changes no data.
  */
 public class Presentador {
 
     private final CampeonatoService servicio;
 
+    /**
+     * Creates the presenter of a championship.
+     *
+     * @param servicio service of the championship
+     */
     public Presentador(CampeonatoService servicio) {
         this.servicio = servicio;
     }
 
+    /**
+     * Builds the catalog that does not depend on a championship: formats, tiebreakers, positions, formations,
+     * default settings and match and voting limits.
+     *
+     * @return the catalog as JSON
+     */
     public Map<String, Object> catalogo() {
         List<Object> formatos = new ArrayList<>();
         for (TipoFormato f : TipoFormato.values()) {
@@ -58,13 +71,19 @@ public class Presentador {
                 "semillaMaximoEquipos", alphasport.service.DatosPrueba.MAXIMO_EQUIPOS, "configuracion", configuracion(new ConfiguracionTorneo()),
                 "formaciones", Arrays.stream(Formacion.values()).map(Formacion::getTexto).collect(Collectors.toList()),
                 "formacionPorDefecto", Formacion.POR_DEFECTO.getTexto(),
-                // Limites del partido para las pantallas: la regla esta en ReglasPartido.
+                // Match limits for the screens; the rule itself lives in ReglasPartido.
                 "reglasPartido", mapa("titulares", alphasport.service.ReglasPartido.TITULARES, "minutoMaximo", alphasport.service.ReglasPartido.MINUTO_MAXIMO),
-                // [REQ-07] Duracion de la votacion del publico: opciones rapidas y limites del campo de horas.
+                // [REQ-07] Public vote duration: quick options and limits of the hours field.
                 "votacion", mapa("opciones", List.of(12, 24, 48), "minimo", ReglasVotacion.HORAS_MINIMO,
                         "maximo", ReglasVotacion.HORAS_MAXIMO, "porDefecto", ReglasVotacion.HORAS_POR_DEFECTO));
     }
 
+    /**
+     * Builds the full state of the championship: header, teams, phases, matches, tables, brackets, suspensions,
+     * statistics and champions.
+     *
+     * @return the state as JSON, or {@code hay: false} without championship
+     */
     public Map<String, Object> estado() {
         if (!servicio.hayCampeonato()) {
             return mapa("hay", false);
@@ -87,7 +106,7 @@ public class Presentador {
         estado.put("sanciones", sanciones(c, sanciones));
         estado.put("estadisticas", estadisticas(c));
         estado.put("campeonFicha", c.isTerminado() ? ficha(resumen.filaDe(c.getIdCampeon())) : null);
-        // Liga con divisiones: un campeon por division (Liga A, Liga B...), cada uno con las cifras de su propia tabla.
+        // League with divisions: one champion per division (Liga A, Liga B...), each with its own table figures.
         List<Object> campeones = new ArrayList<>();
         List<Integer> porDivision = motor.campeonesPorDivision();
         for (int d = 0; d < porDivision.size(); d++) {
@@ -113,18 +132,18 @@ public class Presentador {
                         .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toList()),
                 "criterios", c.getConfiguracion().getCriterios().stream().map(Enum::name).collect(Collectors.toList()),
                 "equiposActivos", c.getEquiposActivos().size(),
-                // Para las fechas de los partidos: no antes de la creación; un partido jugado, no después de hoy.
+                // Match dates: not before creation, and a played match not after today.
                 "fechaMinima", alphasport.service.Cronograma.minimoPermitido(c, java.time.LocalDate.now()).toString(),
                 "hoy", java.time.LocalDate.now().toString(),
                 "puedeSiguiente", c.getFormato() == TipoFormato.TORNEO_CORTO || c.getFormato() == TipoFormato.LIGA,
                 "textoSiguiente", c.getFormato() == TipoFormato.LIGA ? "Nueva temporada" + (c.tieneDivisiones() ? " (ascensos y descensos)…" : "…")
                         : "Siguiente torneo corto (Clausura)…",
-                // Sin llaves (formato Liga) la interfaz oculta la seccion «Llaves».
+                // Without brackets (league format) the interface hides the «Llaves» section.
                 "usaLlaves", motor.usaLlaves(),
                 "esLiga", c.getFormato() == TipoFormato.LIGA,
                 "divisiones", divisiones(c), "ascensos", c.getConfiguracion().getAscensos(),
                 "maximoDivisiones", ConfiguracionTorneo.MAXIMO_DIVISIONES,
-                // Ascensos y descensos con los que empezo esta temporada (trazabilidad del paso de temporada).
+                // Promotions and relegations this season started with, to trace the season change.
                 "movimientos", c.getMovimientos().stream().map(m -> (Object) mapa("equipo", m.idEquipo(), "nombre", m.nombreEquipo(),
                         "ascenso", m.isAscenso(), "desde", ConfiguracionTorneo.nombreDivision(m.divisionAnterior()),
                         "hasta", ConfiguracionTorneo.nombreDivision(m.divisionNueva()), "puesto", m.puesto(),
@@ -132,7 +151,7 @@ public class Presentador {
                 "resumenMovimientos", alphasport.model.MovimientoDivision.resumen(c.getMovimientos()));
     }
 
-    /** [{indice, nombre, equipos}] de cada division; una sola si la liga no tiene divisiones. */
+    /** Lists {@code {indice, nombre, equipos}} per division; a single one when the league has no divisions. */
     private List<Object> divisiones(Campeonato c) {
         List<Object> lista = new ArrayList<>();
         int n = c.getFormato() == TipoFormato.LIGA ? c.getConfiguracion().getDivisiones() : 1;
@@ -145,7 +164,8 @@ public class Presentador {
     private Map<String, Object> equipo(Equipo e, Sanciones sanciones) {
         DirectorTecnico dt = e.getDirectorTecnico();
         List<Object> jugadores = new ArrayList<>();
-        for (Jugador j : e.getJugadores().stream().sorted(Jugador.POR_LINEA).toList()) { // Porteria, Defensa, Mediocampo, Ataque
+        // Ordered by line: goalkeeper, defense, midfield, attack.
+        for (Jugador j : e.getJugadores().stream().sorted(Jugador.POR_LINEA).toList()) {
             jugadores.add(mapa("id", j.getId(), "nombre", j.getNombre(), "documento", j.getDocumento(),
                     "dorsal", j.getDorsal(), "posicion", j.getPosicion(), "linea", j.getLinea(), "foto", j.getFoto(),
                     "amarillas", j.getId() == 0 ? 0 : sanciones.contar(j.getId(), false),
@@ -170,7 +190,7 @@ public class Presentador {
         m.put("id", p.getId());
         m.put("fase", p.getIndiceFase());
         m.put("grupo", p.getGrupo());
-        // «Grupo B» o «Liga B» (liga con divisiones), listo para mostrar
+        // «Grupo B», or «Liga B» in a league with divisions, ready to show.
         Fase fase = p.getIndiceFase() < c.getFases().size() ? c.getFases().get(p.getIndiceFase()) : null;
         m.put("grupoNombre", p.getGrupo().isEmpty() || fase == null ? "" : fase.nombreGrupo(p.getGrupo().charAt(0) - 'A'));
         m.put("ronda", p.getRonda());
@@ -206,25 +226,28 @@ public class Presentador {
                 "entra", x.getIdEntra(), "entraNombre", x.getNombreEntra(), "entraDorsal", x.getDorsalEntra()))
                 .collect(Collectors.toList()));
         m.put("suspendidos", suspendidos);
-        // [REQ-07] Votacion del publico: horas programadas, si se puede votar ahora, cuando cierra (ms; 0 = sin hora
-        // de cierre), si el administrador la cerro antes de tiempo y cuantos votos lleva.
+        // [REQ-07] Public vote: scheduled hours, whether voting is open now, closing time (ms; 0 = no closing time),
+        // whether the administrator closed it early and how many votes it has.
         m.put("votacion", mapa("horas", p.getHorasVotacion(), "abierta", servicio.votacion().votacionAbierta(p),
                 "cierraEn", ReglasVotacion.cierraEn(p), "cerradaAntes", ReglasVotacion.cerradaAntes(p), "votos", p.getVotos().size()));
         return m;
     }
 
-    /** JSON de un gol: {equipo, minuto, enContra, autor, autorNombre, autorDorsal, asistente, asistenteNombre, asistenteDorsal}. */
+    /**
+     * Builds the JSON of a goal: team, minute, own-goal flag, scorer and assistant with their names and numbers.
+     *
+     * @param g the goal
+     * @return the goal as JSON
+     */
     static Map<String, Object> gol(Gol g) {
         return mapa("equipo", g.getIdEquipo(), "minuto", g.getMinuto(), "enContra", g.isEnContra(),
                 "autor", g.getIdAutor(), "autorNombre", g.getNombreAutor(), "autorDorsal", g.getDorsalAutor(),
                 "asistente", g.getIdAsistente(), "asistenteNombre", g.getNombreAsistente(), "asistenteDorsal", g.getDorsalAsistente());
     }
 
-    /* ---------------------------------------------------------------- estadisticas globales del campeonato */
-
     /**
-     * {goleadores, asistidores, goles (registro para auditar), golesSinAutor, valla, fairPlay}.
-     * Las estadisticas de un partido NO van aqui: van en el detalle del partido.
+     * Builds the championship-wide statistics: scorers, assistants, the goal log for auditing, goals without
+     * scorer, clean sheets and fair play. Per-match statistics go in the match detail instead.
      */
     private Map<String, Object> estadisticas(Campeonato c) {
         EstadisticasCampeonato est = servicio.estadisticas();
@@ -275,7 +298,7 @@ public class Presentador {
             } else if (f.getTipo() == TipoFase.SUIZO) {
                 tablas.add(tabla(f.getNombre(), cfg.getDirectosSuizo(), cfg.getRepechajeSuizo(), motor.tablaDeFase(i)));
             } else if (f.getTipo() == TipoFase.GRUPOS && f.isDivisiones()) {
-                // Liga con divisiones: verde = asciende (no en la Liga A), rojo = desciende (no en la ultima).
+                // League with divisions: green = promoted (not in Liga A), red = relegated (not in the last one).
                 int n = f.getGrupos().size();
                 for (int g = 0; g < n; g++) {
                     List<FilaTabla> filas = motor.tablaDeGrupo(i, g);
@@ -423,11 +446,13 @@ public class Presentador {
                 : "Suspendidos (fechas que faltan): " + String.join(", ", suspendidos), "registros", registros);
     }
 
-    /* ---------------------------------------------------------------- detalle de partido */
-
     /**
-     * JSON del detalle: {partido, caraACara:{resumen, partidos}, racha:{local, visitante}, alineaciones:{local, visitante},
-     * calificaciones}. La racha de cada equipo es una lista de {resultado: V|E|D, rival, marcador, ...}.
+     * Builds the match detail: the match, head-to-head record, each team's recent form, line-ups and ratings. Each
+     * form entry carries {@code resultado} ({@code V}, {@code E} or {@code D}), rival and score.
+     *
+     * @param d     match detail
+     * @param notas ratings of the match
+     * @return the detail as JSON
      */
     public Map<String, Object> detallePartido(DetallePartido d, CalificacionesPartido notas) {
         Campeonato c = servicio.getCampeonato();
@@ -444,9 +469,13 @@ public class Presentador {
     }
 
     /**
-     * [REQ-07] JSON de las calificaciones: {votacion: SIN_RESULTADO|ABIERTA|CERRADA|SIN_REGISTRO, cierraEn (ms),
-     * disponible, motivo, mvp (id del jugador), local: [...], visitante: [...]}. Cada jugador lleva su nota del
-     * sistema (con el desglose), los votos del publico, el promedio, la nota final y su propio voto (miVoto, 0 = no voto).
+     * [REQ-07] Builds the ratings JSON: vote state ({@code SIN_RESULTADO}, {@code ABIERTA}, {@code CERRADA} or
+     * {@code SIN_REGISTRO}), closing time in ms, availability, reason, MVP id and both squads. Each player carries
+     * the system score with its breakdown, public votes, average, final score and {@code miVoto} ({@code 0} = not
+     * voted).
+     *
+     * @param n ratings of the match
+     * @return the ratings as JSON
      */
     public static Map<String, Object> calificaciones(CalificacionesPartido n) {
         java.util.function.Function<List<CalificacionesPartido.Calificacion>, List<Object>> jugadores = lista -> lista.stream()
@@ -463,8 +492,11 @@ public class Presentador {
     }
 
     /**
-     * [REQ-07] Votaciones abiertas para el visitante: [{partido, calificaciones}], primero la que cierra antes.
-     * En cada jugador, miVoto dice si este dispositivo ya lo califico.
+     * [REQ-07] Lists the open votes as {@code {partido, calificaciones}}, the one closing first at the top. In each
+     * player, {@code miVoto} tells whether this device already rated it.
+     *
+     * @param dispositivo anonymous device id, or {@code null}
+     * @return the open votes as JSON
      */
     public List<Object> votaciones(String dispositivo) {
         List<Object> lista = new ArrayList<>();
@@ -475,7 +507,7 @@ public class Presentador {
         return lista;
     }
 
-    /** Partido previo; si se da el equipo, agrega resultado (V/E/D) y rival desde su punto de vista. */
+    /** Builds a previous match; with a team, adds the result ({@code V/E/D}) and rival from its point of view. */
     private Map<String, Object> registro(DetallePartido.Registro x, String equipo) {
         Map<String, Object> m = mapa("competicion", x.competicion(), "ronda", x.ronda(), "fecha", x.fecha(),
                 "local", x.local(), "visitante", x.visitante(), "gl", x.golesLocal(), "gv", x.golesVisitante(),
@@ -502,11 +534,17 @@ public class Presentador {
                 "dt", dt == null ? "" : dt.getNombre());
     }
 
-    /** Lo que se dibuja de un jugador en la cancha y en la lista de suplentes. */
+    /** Builds what is drawn of a player on the pitch and in the substitutes list. */
     private static Map<String, Object> fichaJugador(Jugador j) {
         return mapa("id", j.getId(), "dorsal", j.getDorsal(), "nombre", j.getNombre(), "posicion", j.getPosicion(), "foto", j.getFoto());
     }
 
+    /**
+     * Builds the history of finished championships and the all-time honours table.
+     *
+     * @param campeonatos archived championships
+     * @return the history as JSON
+     */
     public Map<String, Object> historial(List<Campeonato> campeonatos) {
         List<Object> lista = new ArrayList<>();
         for (Campeonato c : campeonatos) {
@@ -581,11 +619,14 @@ public class Presentador {
         return mapa("titulo", titulo, "valor", valor, "detalle", detalle);
     }
 
-    /* ---------------------------------------------------------------- noticias */
-
     /**
-     * {publicadas, pendientes, puedeModerar}. Cada noticia: {id, titulo, cuerpo, autor, deVisitante, fecha,
-     * imagen (nombre del archivo, "" = sin foto), aprobado, comentarios:[{id, autor, texto, fecha}]}.
+     * Builds the news JSON: published, pending and the moderation flag. Each item carries its id, title, body,
+     * author, fan flag, date, image file name ({@code ""} = no photo), approval and comments.
+     *
+     * @param publicadas published news
+     * @param pendientes proposals awaiting moderation
+     * @param moderar    whether the user may moderate
+     * @return the news as JSON
      */
     static Map<String, Object> noticias(List<alphasport.model.Noticia> publicadas, List<alphasport.model.Noticia> pendientes, boolean moderar) {
         return mapa("publicadas", publicadas.stream().map(Presentador::noticia).collect(Collectors.toList()),
@@ -601,6 +642,12 @@ public class Presentador {
                         "texto", c.getTexto(), "fecha", c.getFecha())).collect(Collectors.toList()));
     }
 
+    /**
+     * Builds the JSON of a tournament configuration.
+     *
+     * @param cfg the configuration
+     * @return the configuration as JSON
+     */
     static Map<String, Object> configuracion(ConfiguracionTorneo cfg) {
         return mapa("puntosVictoria", cfg.getPuntosVictoria(), "puntosEmpate", cfg.getPuntosEmpate(),
                 "idaYVuelta", cfg.isIdaYVuelta(), "eliminatoriaIdaYVuelta", cfg.isEliminatoriaIdaYVuelta(),
@@ -614,6 +661,12 @@ public class Presentador {
                 "criterios", cfg.getCriterios().stream().map(Enum::name).collect(Collectors.toList()));
     }
 
+    /**
+     * Builds an ordered map from alternating keys and values.
+     *
+     * @param pares keys (texts) and values, alternating
+     * @return the map, keeping the given order
+     */
     static Map<String, Object> mapa(Object... pares) {
         Map<String, Object> m = new LinkedHashMap<>();
         for (int i = 0; i < pares.length; i += 2) {
