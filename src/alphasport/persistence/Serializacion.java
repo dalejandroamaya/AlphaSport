@@ -8,13 +8,21 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 
 /**
- * Convierte un campeonato en bytes y viceversa (serializacion de Java).
+ * Turns a {@link Campeonato} into bytes and back with Java serialization; used for backups, file storage and
+ * deep copies.
  */
 public final class Serializacion {
 
     private Serializacion() {
     }
 
+    /**
+     * Serializes a championship.
+     *
+     * @param campeonato championship to convert
+     * @return the bytes
+     * @throws PersistenciaException if it cannot be serialized
+     */
     public static byte[] aBytes(Campeonato campeonato) throws PersistenciaException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream salida = new ObjectOutputStream(bytes)) {
@@ -25,6 +33,13 @@ public final class Serializacion {
         return bytes.toByteArray();
     }
 
+    /**
+     * Reads a championship from bytes.
+     *
+     * @param datos serialized championship
+     * @return the championship
+     * @throws PersistenciaException if the bytes are not an AlphaSport backup or are damaged
+     */
     public static Campeonato desdeBytes(byte[] datos) throws PersistenciaException {
         try (ObjectInputStream entrada = new ObjectInputStream(new ByteArrayInputStream(datos))) {
             return (Campeonato) entrada.readObject();
@@ -33,6 +48,13 @@ public final class Serializacion {
         }
     }
 
+    /**
+     * Returns a deep copy of a championship.
+     *
+     * @param original championship to copy
+     * @return the independent copy
+     * @throws PersistenciaException if it cannot be serialized
+     */
     public static Campeonato copiaProfunda(Campeonato original) throws PersistenciaException {
         return desdeBytes(aBytes(original));
     }

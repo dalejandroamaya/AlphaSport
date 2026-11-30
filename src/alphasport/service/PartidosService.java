@@ -4,29 +4,45 @@ import alphasport.model.Partido;
 import alphasport.persistence.PersistenciaException;
 
 /**
- * Partidos: guardar la previa o el resultado (con las reglas de ReglasPartido), el W.O. y el detalle. Al guardar
- * un resultado, las notas se actualizan en la misma transaccion (VotacionService).
+ * Match use cases: saving the pre-match data or the result (validated by {@link ReglasPartido}), walkovers,
+ * scheduling through {@link Cronograma} and the read-only {@link DetallePartido}. When a result is saved, the
+ * ratings are updated in the same transaction by {@link VotacionService}.
  */
 public class PartidosService {
 
     private final ContextoCampeonato ctx;
     private final VotacionService votacion;
 
+    /**
+     * Creates the service on the shared championship context.
+     *
+     * @param ctx      context of the active championship
+     * @param votacion voting service that stores the ratings
+     */
     public PartidosService(ContextoCampeonato ctx, VotacionService votacion) {
         this.ctx = ctx;
         this.votacion = votacion;
     }
 
     /**
-     * Aplica el resultado editado. Si cambia rondas ya generadas y no se confirmo,
-     * lanza una excepcion con codigo CONFIRMAR para que la interfaz pregunte.
+     * Applies the edited match. If the change alters rounds already generated and was not confirmed, it fails
+     * with code {@code CONFIRMAR} so the screen can ask.
+     *
+     * @param idPartido  match identifier
+     * @param datos      edited copy of the match
+     * @param confirmado whether the user accepted discarding later rounds
+     * @throws ReglaNegocioException if there is no championship, the match does not exist, the date or data break a
+     *                               rule, a knockout draw lacks penalties ({@code PENALES}), or confirmation is
+     *                               needed ({@code CONFIRMAR})
+     * @throws PersistenciaException if the storage rejects the change
      */
     public void guardarPartido(int idPartido, Partido datos, boolean confirmado) throws PersistenciaException {
         ctx.exigirCampeonato();
         Partido partido = ctx.buscarPartido(idPartido);
-        // Si al editar un W.O. se registra lo que paso en la cancha, deja de ser W.O.
+        // A walkover stops being one when what happened on the pitch is recorded.
         datos.setWalkover(datos.isWalkover() && datos.tieneResultadoDeWalkover());
-        Cronograma.validarFecha(ctx.campeonato(), datos, ctx.hoy()); // ni antes de crear el campeonato ni jugado en el futuro
+        // Neither before the championship was created nor played in the future.
+        Cronograma.validarFecha(ctx.campeonato(), datos, ctx.hoy());
         ReglasPartido.validar(ctx.campeonato(), partido, datos);
         if (datos.isJugado()) {
             boolean necesitaPenales = ctx.motor().requierePenales(partido, datos.getGolesLocal(), datos.getGolesVisitante());
@@ -47,7 +63,8 @@ public class PartidosService {
                     + "«Avanzar» para generarlas de nuevo.\n\n¿Desea continuar?");
         }
         ctx.motor().aplicarEdicion(partido, datos, afecta);
-        ReglasVotacion.marcarFinal(partido, ctx.ahora()); // [REQ-07] abre (o descarta) la votacion del publico
+        // [REQ-07] Opens or discards the public vote.
+        ReglasVotacion.marcarFinal(partido, ctx.ahora());
         ctx.enUnaTransaccion(() -> {
             ctx.guardar();
             votacion.guardarNotas(idPartido);
@@ -55,9 +72,20 @@ public class PartidosService {
         });
     }
 
+    /**
+     * Records a walkover in favour of one of the two teams and saves the match.
+     *
+     * @param idPartido  match identifier
+     * @param datos      edited copy of the match
+     * @param idGanador  team awarded the win
+     * @param confirmado whether the user accepted discarding later rounds
+     * @throws ReglaNegocioException if the winner is not in the match or any rule of {@link #guardarPartido} fails
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public void darWalkover(int idPartido, Partido datos, int idGanador, boolean confirmado) throws PersistenciaException {
         ctx.exigirCampeonato();
-        Partido original = ctx.buscarPartido(idPartido); // «datos» es una copia sin ids: el local se toma del partido real
+        // The edited copy has no ids, so the home team is taken from the real match.
+        Partido original = ctx.buscarPartido(idPartido);
         if (!original.involucra(idGanador)) {
             throw new ReglaNegocioException("El ganador del W.O. debe ser uno de los dos equipos del partido.");
         }
@@ -65,7 +93,14 @@ public class PartidosService {
         guardarPartido(idPartido, datos, confirmado);
     }
 
-    /** Cronograma automático: fecha, hora y sede para los partidos pendientes (ver {@link Cronograma}). */
+    /**
+     * Schedules date, time and venue for the pending matches with {@link Cronograma}.
+     *
+     * @param pedido scheduling options
+     * @return the message for the user
+     * @throws ReglaNegocioException if there is no championship, it has not started or the options are invalid
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public String programar(Cronograma.Pedido pedido) throws PersistenciaException {
         ctx.exigirCampeonato();
         if (!ctx.campeonato().isIniciado()) {
@@ -76,7 +111,14 @@ public class PartidosService {
         return mensaje;
     }
 
-    /** Detalle de un partido (cara a cara, racha y alineaciones). Solo lectura. */
+    /**
+     * Builds the read-only detail of a match: head to head, recent form and line-ups.
+     *
+     * @param idPartido match identifier
+     * @return the match detail
+     * @throws ReglaNegocioException if there is no championship, the match does not exist or the history cannot
+     *                               be read ({@code CONEXION})
+     */
     public DetallePartido detallePartido(int idPartido) {
         ctx.exigirCampeonato();
         return new DetallePartido(ctx.campeonato(), ctx.historialGuardado(), ctx.buscarPartido(idPartido));

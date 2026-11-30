@@ -16,28 +16,37 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Reglas del futbol que debe cumplir un partido antes de guardarse: XI inicial, tarjetas, cambios y goles.
- * Es la unica fuente de estas reglas: el servicio las aplica a todo lo que llega (escritorio o web) y las
- * pantallas solo ayudan a no equivocarse.
+ * Football rules a match must meet before it is saved: starting eleven, cards, substitutions and goals. This is
+ * the single source of these rules; the service applies them to everything that arrives from the desktop or the
+ * web, and the screens only help to avoid mistakes.
  */
 public final class ReglasPartido {
 
-    /** Jugadores que inician el partido. */
+    /** Players who start a match. */
     public static final int TITULARES = 11;
-    /** Minuto mas alto que se acepta (90 + prorroga + descuento). */
+    /** Highest accepted minute: 90 plus extra time and stoppage time. */
     public static final int MINUTO_MAXIMO = 130;
 
     private ReglasPartido() {
     }
 
-    /** Titulares que necesita un equipo: 11, o toda la plantilla si tiene menos. */
+    /**
+     * Returns the starters a team needs: eleven, or the whole squad if it has fewer players.
+     *
+     * @param equipo team
+     * @return the number of starters required
+     */
     public static int titularesNecesarios(Equipo equipo) {
         return Math.min(TITULARES, equipo.getJugadores().size());
     }
 
     /**
-     * Revisa los datos editados de un partido. {@code partido} es el guardado (de el salen los equipos);
-     * {@code datos}, lo que se quiere guardar. Lanza ReglaNegocioException con el primer problema.
+     * Checks the edited data of a match.
+     *
+     * @param c       championship with the squads
+     * @param partido stored match, which defines the teams
+     * @param datos   edited data to save
+     * @throws ReglaNegocioException with the first problem found in the line-ups, cards, substitutions or goals
      */
     public static void validar(Campeonato c, Partido partido, Partido datos) {
         Map<Integer, Set<Integer>> validos = jugadoresValidos(c, partido);
@@ -49,8 +58,8 @@ public final class ReglasPartido {
     }
 
     /**
-     * Por equipo, quienes pueden aparecer en el partido: su plantilla y quien ya aparecia en el (asi un
-     * jugador que dejo el equipo despues no impide corregir el partido).
+     * Lists, per team, who may appear in the match: its squad plus anyone already recorded in it, so a player who
+     * later left the team does not block corrections.
      */
     private static Map<Integer, Set<Integer>> jugadoresValidos(Campeonato c, Partido partido) {
         Map<Integer, Set<Integer>> validos = new HashMap<>();
@@ -93,9 +102,7 @@ public final class ReglasPartido {
         }
     }
 
-    /* ---------------------------------------------------------------- XI inicial */
-
-    /** XI de cada equipo: de su plantilla, sin repetir y completo. Un XI sin cambios no se vuelve a revisar. */
+    /** Checks each starting eleven: from its squad, without repeats and complete; an unchanged eleven is not rechecked. */
     private static void titulares(Campeonato c, Partido partido, Partido datos, Map<Integer, Set<Integer>> validos) {
         for (int idEquipo : new int[]{partido.getIdLocal(), partido.getIdVisitante()}) {
             List<Integer> xi = idEquipo == partido.getIdLocal() ? datos.getTitularesLocal() : datos.getTitularesVisitante();
@@ -119,8 +126,6 @@ public final class ReglasPartido {
         }
     }
 
-    /* ---------------------------------------------------------------- tarjetas */
-
     private static void tarjetas(Campeonato c, Partido partido, Partido datos, Map<Integer, Set<Integer>> validos) {
         for (Tarjeta t : datos.getTarjetas()) {
             if (!partido.involucra(t.getIdEquipo())) {
@@ -136,8 +141,8 @@ public final class ReglasPartido {
     }
 
     /**
-     * Cada jugador tiene a lo sumo una roja y dos amarillas, y la segunda amarilla es expulsion: quien tiene dos
-     * amarillas tiene que tener tambien su roja (asi lo registran las pantallas: la segunda se guarda como roja).
+     * Checks that each player has at most one red and two yellow cards, and that two yellows come with their red,
+     * since a second yellow is a sending-off and the screens record it as a red.
      */
     static void dobleAmarilla(List<Tarjeta> tarjetas) {
         Map<Integer, List<Tarjeta>> porJugador = new HashMap<>();
@@ -158,11 +163,9 @@ public final class ReglasPartido {
         }
     }
 
-    /* ---------------------------------------------------------------- cambios */
-
     /**
-     * Cambios en orden de minuto: sale alguien que esta en la cancha, entra un suplente, y quien salio no
-     * vuelve a entrar.
+     * Checks the substitutions in minute order: the player going off is on the pitch, the one coming on is a
+     * substitute, and nobody who went off comes back.
      */
     private static void cambios(Campeonato c, Partido partido, Partido datos, Map<Integer, Set<Integer>> validos) {
         List<Cambio> cambios = new ArrayList<>(datos.getCambios());
@@ -211,11 +214,9 @@ public final class ReglasPartido {
         }
     }
 
-    /* ---------------------------------------------------------------- goles */
-
     /**
-     * El autor es del equipo que suma el gol (o del rival si es en contra) y la asistencia, opcional, es de
-     * un companero distinto del autor.
+     * Checks that the scorer belongs to the team credited with the goal (or the opponent for an own goal) and that
+     * the optional assist comes from a different teammate.
      */
     private static void goles(Campeonato c, Partido partido, Partido datos, Map<Integer, Set<Integer>> validos) {
         for (Gol g : datos.getGoles()) {
@@ -242,7 +243,7 @@ public final class ReglasPartido {
         }
     }
 
-    /** Nunca hay mas goles con autor que goles en el marcador (tambien al bajar el marcador). */
+    /** Checks that there are never more recorded goals than goals in the score, also when the score is lowered. */
     private static void cantidadDeGoles(Campeonato c, Partido partido, Partido datos) {
         for (int idEquipo : new int[]{partido.getIdLocal(), partido.getIdVisitante()}) {
             long registrados = datos.getGoles().stream().filter(g -> g.getIdEquipo() == idEquipo).count();
@@ -255,7 +256,13 @@ public final class ReglasPartido {
         }
     }
 
-    /** Jugador del campeonato por id, en cualquier equipo (null si ya no esta en ninguna plantilla). */
+    /**
+     * Finds a player of the championship in any team.
+     *
+     * @param c         championship
+     * @param idJugador player identifier
+     * @return the player, or {@code null} if no squad has it anymore
+     */
     public static Jugador buscarJugador(Campeonato c, int idJugador) {
         for (Equipo e : c.getEquipos()) {
             for (Jugador j : e.getJugadores()) {

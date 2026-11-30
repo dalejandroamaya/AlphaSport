@@ -16,10 +16,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Cronograma automático: el organizador da la fecha de inicio, los días de juego, las horas y (si quiere) las canchas,
- * y el programa reparte los partidos pendientes. Cada jornada empieza en un día de juego nuevo, ningún equipo juega
- * dos veces el mismo día y en cada día caben tantos partidos como horas por canchas. Sin canchas, cada partido va en
- * el estadio del local. También revisa las fechas que se escriben a mano en un partido.
+ * Automatic scheduling: the organizer gives the start date, the match days, the times and optionally the pitches,
+ * and the pending matches are distributed. Each matchday starts on a new match day, no team plays twice on the
+ * same day and each day fits as many matches as times multiplied by pitches; without pitches, each match goes to
+ * the home team's stadium. It also checks dates typed by hand on a match.
  */
 public final class Cronograma {
 
@@ -28,14 +28,27 @@ public final class Cronograma {
     private Cronograma() {
     }
 
-    /** Datos que da el organizador. {@code todos}: también reprograma los pendientes que ya tenían fecha. */
+    /**
+     * Scheduling options given by the organizer.
+     *
+     * @param inicio first date to use
+     * @param dias   days of the week with matches
+     * @param horas  kick-off times as {@code HH:mm}
+     * @param sedes  pitches to use, or empty to use each home stadium
+     * @param todos  whether to reschedule pending matches that already have a date
+     */
     public record Pedido(LocalDate inicio, Set<DayOfWeek> dias, List<String> horas, List<String> sedes, boolean todos) {
     }
 
     /**
-     * Reparte los partidos pendientes y devuelve cuántos programó y entre qué fechas.
+     * Distributes the pending matches over the match days.
      *
-     * @param hoy fecha de hoy (la fecha de inicio no puede ser anterior, ni a la creación del campeonato)
+     * @param c   championship
+     * @param p   scheduling options
+     * @param hoy today's date; the start cannot be earlier than the championship's creation (or today if unknown)
+     * @return how many matches were scheduled and between which dates
+     * @throws ReglaNegocioException if the start date, days or times are missing or invalid, or there is nothing
+     *                               to schedule
      */
     public static String programar(Campeonato c, Pedido p, LocalDate hoy) {
         LocalDate minimo = minimoPermitido(c, hoy);
@@ -68,11 +81,11 @@ public final class Cronograma {
                 sedes.add(s.trim());
             }
         }
-        // Jornadas (paso + ronda), en orden: solo partidos pendientes (sin fecha, o todos si se pidió).
+        // Matchdays (step + round) in order, with pending matches only: undated ones, or all when requested.
         Map<String, List<Partido>> jornadas = new LinkedHashMap<>();
         c.getPartidos().stream()
                 .filter(x -> x.getEstado() == EstadoPartido.PENDIENTE && !x.isJugado())
-                .filter(x -> p.todos() || fecha(x.getFecha()) == null) // sin fecha = «Por definir"
+                .filter(x -> p.todos() || fecha(x.getFecha()) == null)
                 .sorted(Comparator.comparingInt(Partido::getPaso).thenComparingInt(Partido::getRonda).thenComparingInt(Partido::getId))
                 .forEach(x -> jornadas.computeIfAbsent(x.getPaso() + "-" + x.getRonda(), k -> new ArrayList<>()).add(x));
         if (jornadas.isEmpty()) {
@@ -87,8 +100,9 @@ public final class Cronograma {
             List<Partido> faltan = new ArrayList<>(jornada);
             while (!faltan.isEmpty()) {
                 Set<Integer> juegan = new HashSet<>();
-                Map<String, Integer> usoHora = new HashMap<>(); // hora -> partidos a esa hora (con canchas)
-                Map<String, Set<String>> estadiosPorHora = new HashMap<>(); // sin canchas: un estadio, un partido por hora
+                // With pitches: matches already at each time. Without pitches: one match per stadium and time.
+                Map<String, Integer> usoHora = new HashMap<>();
+                Map<String, Set<String>> estadiosPorHora = new HashMap<>();
                 int enElDia = 0;
                 List<Partido> siguenFaltando = new ArrayList<>();
                 for (Partido x : faltan) {
@@ -128,14 +142,14 @@ public final class Cronograma {
                     ultimo = dia;
                 }
                 faltan = siguenFaltando;
-                dia = siguienteDiaDeJuego(dia.plusDays(1), p.dias()); // lo que no cupo y la jornada siguiente, otro día
+                // What did not fit, and the next matchday, go to another day.
+                dia = siguienteDiaDeJuego(dia.plusDays(1), p.dias());
             }
         }
         return "Se programaron " + programados + (programados == 1 ? " partido" : " partidos") + " del " + primero.format(DMA)
                 + " al " + ultimo.format(DMA) + ". Puede ajustar cualquiera en su «Previa».";
     }
 
-    /** El estadio del local, o «Por definir» si no tiene. */
     private static String estadioDe(Campeonato c, Partido x) {
         var e = c.buscarEquipo(x.getIdLocal());
         return e == null || e.getEstadio() == null || e.getEstadio().isBlank() ? "Por definir" : e.getEstadio().trim();
@@ -149,20 +163,31 @@ public final class Cronograma {
         return d;
     }
 
-    /** La fecha más temprana permitida: el día en que se creó el campeonato (o hoy, si no se sabe). */
+    /**
+     * Returns the earliest allowed match date: the day the championship was created, or today if unknown.
+     *
+     * @param c   championship
+     * @param hoy today's date
+     * @return the earliest allowed date
+     */
     public static LocalDate minimoPermitido(Campeonato c, LocalDate hoy) {
         LocalDate creado = fecha(c.getFechaCreacion());
         return creado != null ? creado : hoy;
     }
 
     /**
-     * Revisa la fecha que se escribió en un partido: no antes de que existiera el campeonato, y si ya se jugó (o se
-     * está jugando) no en el futuro.
+     * Checks a date typed on a match: not before the championship existed and, for a played or live match, not
+     * in the future. A match without date is accepted.
+     *
+     * @param c     championship
+     * @param datos edited match
+     * @param hoy   today's date
+     * @throws ReglaNegocioException if the date breaks one of these rules
      */
     public static void validarFecha(Campeonato c, Partido datos, LocalDate hoy) {
         LocalDate f = fecha(datos.getFecha());
         if (f == null) {
-            return; // «Por definir»: todavía sin fecha
+            return;
         }
         LocalDate creado = fecha(c.getFechaCreacion());
         if (creado != null && f.isBefore(creado)) {
@@ -175,6 +200,12 @@ public final class Cronograma {
         }
     }
 
+    /**
+     * Parses an ISO date.
+     *
+     * @param texto date text
+     * @return the date, or {@code null} if it is empty or not a date (for example {@code Por definir})
+     */
     static LocalDate fecha(String texto) {
         try {
             return texto == null || texto.isBlank() ? null : LocalDate.parse(texto.trim());

@@ -10,10 +10,9 @@ import alphasport.model.ConfiguracionTorneo;
 import alphasport.model.Fase;
 
 /**
- * Fase de grupos (sorteo por bombos) + llave de eliminacion directa.
- * Si los clasificados no completan una llave (8, 16, 32...) se completa con
- * los mejores equipos de la siguiente posicion, como los "mejores terceros"
- * del Mundial 2026.
+ * World Cup style format: a group phase drawn by pots followed by a knockout bracket. If the qualified teams do
+ * not fill a bracket (8, 16, 32...), it is completed with the best teams of the next position, like the best
+ * third-placed teams of the 2026 World Cup.
  */
 public class FormatoGruposEliminatoria extends FormatoCampeonato {
 
@@ -39,6 +38,13 @@ public class FormatoGruposEliminatoria extends FormatoCampeonato {
         return null;
     }
 
+    /**
+     * Computes how many groups are needed.
+     *
+     * @param equipos     number of teams
+     * @param tamanoGrupo teams per group
+     * @return the number of groups, at least one
+     */
     public static int cantidadGrupos(int equipos, int tamanoGrupo) {
         return Math.max(1, (int) Math.ceil(equipos / (double) tamanoGrupo));
     }
@@ -71,7 +77,7 @@ public class FormatoGruposEliminatoria extends FormatoCampeonato {
             }
         }
 
-        // Primeros de todos los grupos, luego segundos... cada nivel ordenado entre si
+        // Group winners first, then runners-up and so on, each level sorted among itself.
         ArrayList<Integer> sembrados = new ArrayList<>();
         for (int posicion = 0; posicion < k; posicion++) {
             sembrados.addAll(nivel(campeonato, motor, tablas, posicion));

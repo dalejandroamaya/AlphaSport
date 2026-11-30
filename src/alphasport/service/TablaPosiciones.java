@@ -11,25 +11,29 @@ import alphasport.model.Equipo;
 import alphasport.model.Partido;
 
 /**
- * Calcula y ordena tablas de posiciones aplicando los criterios de
- * desempate configurados en el campeonato.
- *
- * Primero se ordena por puntos. Los equipos que quedan empatados se
- * desempatan con el primer criterio; los que siguen empatados pasan al
- * segundo criterio y asi sucesivamente. Esto es importante para el
- * enfrentamiento directo: si empatan 3 equipos se arma una "mini tabla"
- * solo con los partidos entre esos 3.
+ * Computes and sorts standings with the tie-breakers configured in the {@link Campeonato}. Teams are first sorted
+ * by points; tied teams are separated by the first criterion, those still tied by the second, and so on. This
+ * matters for head-to-head: when three teams tie, a mini table with only the matches among them is built.
  */
 public class TablaPosiciones {
 
     private final Campeonato campeonato;
 
+    /**
+     * Creates the calculator for a championship.
+     *
+     * @param campeonato championship with the scoring rules and tie-breakers
+     */
     public TablaPosiciones(Campeonato campeonato) {
         this.campeonato = campeonato;
     }
 
     /**
-     * Tabla de los equipos indicados usando solo los partidos indicados.
+     * Computes the sorted standings of the given teams using only the given matches.
+     *
+     * @param partidos   matches to count; unplayed ones are ignored
+     * @param idsEquipos teams of the table
+     * @return the sorted rows
      */
     public ArrayList<FilaTabla> calcular(List<Partido> partidos, List<Integer> idsEquipos) {
         HashMap<Integer, FilaTabla> filas = new HashMap<>();
@@ -87,9 +91,12 @@ public class TablaPosiciones {
     }
 
     /**
-     * Ordena la lista. Si permitirDirecto es false se ignora el criterio de
-     * enfrentamiento directo (por ejemplo al comparar terceros de distintos
-     * grupos, que nunca jugaron entre si).
+     * Sorts the rows in place by points and the configured tie-breakers.
+     *
+     * @param lista           rows to sort
+     * @param partidos        matches used for head-to-head
+     * @param permitirDirecto {@code false} to skip head-to-head, for example when comparing third-placed teams of
+     *                        different groups that never met
      */
     public void ordenar(ArrayList<FilaTabla> lista, List<Partido> partidos, boolean permitirDirecto) {
         lista.sort((a, b) -> Integer.compare(b.puntos, a.puntos));
@@ -115,7 +122,7 @@ public class TablaPosiciones {
         }
         ArrayList<CriterioDesempate> criterios = campeonato.getConfiguracion().getCriterios();
         if (indiceCriterio >= criterios.size()) {
-            // Ya no quedan criterios: se usa el sorteo para que el orden sea estable
+            // No criteria left: the fixed draw keeps the order stable.
             empatados.sort((a, b) -> Integer.compare(valorSorteo(b), valorSorteo(a)));
             return empatados;
         }
@@ -159,7 +166,8 @@ public class TablaPosiciones {
             case PARTIDOS_GANADOS:
                 return f.getGanados();
             case FAIR_PLAY:
-                return -f.getPuntosFairPlay(); // negativo: menos tarjetas es mejor
+                // Negative because fewer cards is better.
+                return -f.getPuntosFairPlay();
             case SORTEO:
                 return valorSorteo(f);
             default:
@@ -167,10 +175,7 @@ public class TablaPosiciones {
         }
     }
 
-    /**
-     * Mini tabla con los partidos jugados solo entre los equipos empatados:
-     * puntos, diferencia de goles y goles a favor en esos partidos.
-     */
+    /** Builds the mini table of the tied teams: points, goal difference and goals for in their matches against each other. */
     private HashMap<Integer, int[]> clavesEnfrentamientoDirecto(ArrayList<FilaTabla> empatados, List<Partido> partidos) {
         int pv = campeonato.getConfiguracion().getPuntosVictoria();
         int pe = campeonato.getConfiguracion().getPuntosEmpate();
@@ -178,7 +183,8 @@ public class TablaPosiciones {
         HashMap<Integer, int[]> claves = new HashMap<>();
         for (FilaTabla f : empatados) {
             ids.add(f.getIdEquipo());
-            claves.put(f.getIdEquipo(), new int[3]); // puntos, diferencia, goles
+            // Points, goal difference, goals for.
+            claves.put(f.getIdEquipo(), new int[3]);
         }
         for (Partido p : partidos) {
             if (!p.isJugado() || !ids.contains(p.getIdLocal()) || !ids.contains(p.getIdVisitante())) {
@@ -213,10 +219,7 @@ public class TablaPosiciones {
         return 0;
     }
 
-    /**
-     * Numero "aleatorio" fijo para cada equipo dentro de este campeonato,
-     * asi el sorteo no cambia cada vez que se refresca la tabla.
-     */
+    /** Returns a fixed pseudo-random number per team in this championship, so the draw does not change on refresh. */
     private int valorSorteo(FilaTabla f) {
         return new Random(campeonato.getSemilla() * 31 + f.getIdEquipo() * 7919L).nextInt(1000000);
     }

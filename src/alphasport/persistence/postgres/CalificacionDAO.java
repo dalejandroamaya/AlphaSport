@@ -8,11 +8,20 @@ import java.sql.SQLException;
 import java.util.List;
 
 /**
- * Tabla calificaciones_partido: la ultima nota calculada de cada jugador.
+ * Data access for the {@code calificaciones_partido} table: the latest rating computed for each player of a
+ * match.
  */
 final class CalificacionDAO {
 
-    /** Reemplaza las notas de un partido (lista vacia = deja de tener notas). */
+    /**
+     * Replaces the ratings of a match; an empty list removes them. Does nothing if the match does not exist.
+     *
+     * @param con           open connection
+     * @param idTorneo      database id of the tournament
+     * @param numeroPartido match number inside the tournament
+     * @param notas         ratings to store
+     * @throws SQLException if a statement fails
+     */
     void reemplazar(Connection con, int idTorneo, int numeroPartido, List<NotaJugador> notas) throws SQLException {
         Integer idPartido = Sql.uno(con, "SELECT id FROM partidos WHERE torneo_id = ? AND numero = ?", rs -> rs.getInt(1), idTorneo, numeroPartido);
         if (idPartido == null) {

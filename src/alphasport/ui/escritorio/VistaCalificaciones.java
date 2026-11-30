@@ -20,9 +20,9 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * [REQ-07] Pestaña «Calificaciones» del detalle del partido: la nota final de cada jugador que jugó (la del
- * sistema promediada con los votos del público) y el MVP destacado. Aquí no se vota: el visitante lo hace en la
- * sección «Votaciones» ({@link VistaVotaciones}). Solo dibuja el JSON de Presentador.calificaciones.
+ * [REQ-07] «Calificaciones» tab of {@link VistaDetallePartido}: the final score of each player who played (the
+ * system score averaged with the public votes) and the highlighted MVP. No voting happens here; fans vote in
+ * {@link VistaVotaciones}. It only draws the ratings JSON from {@link alphasport.ui.Presentador}.
  */
 final class VistaCalificaciones {
 
@@ -32,7 +32,14 @@ final class VistaCalificaciones {
         this.partido = partido;
     }
 
-    /** @param irAVotaciones lleva al visitante a «Votaciones» mientras está abierta; null = no se ofrece */
+    /**
+     * Builds the tab.
+     *
+     * @param calificaciones ratings as JSON
+     * @param partido        match as JSON
+     * @param irAVotaciones  takes the fan to «Votaciones» while the vote is open, or {@code null} to not offer it
+     * @return the tab content
+     */
     static Node construir(Map<String, Object> calificaciones, Map<String, Object> partido, Runnable irAVotaciones) {
         return new VistaCalificaciones(partido).dibujar(calificaciones, irAVotaciones);
     }
@@ -54,7 +61,7 @@ final class VistaCalificaciones {
         return caja;
     }
 
-    /** Una línea: si la nota ya es definitiva o hasta cuándo puede cambiar. */
+    /** Builds one line saying whether the score is final or until when it may change. */
     private Node estado(Map<String, Object> c, Runnable irAVotaciones) {
         long cierra = TiempoVotacion.cierraEn(c);
         boolean abierta = s(c, "votacion").equals("ABIERTA");
@@ -138,20 +145,19 @@ final class VistaCalificaciones {
         return fila;
     }
 
-    /* ---------------------------------------------------------------- ayudas */
-
     private static Label chip(String texto, String clase) {
         Label l = etiqueta(texto, "chip", clase);
-        l.setMinWidth(Region.USE_PREF_SIZE); // nunca se parte en dos líneas
+        // Never wraps onto two lines.
+        l.setMinWidth(Region.USE_PREF_SIZE);
         return l;
     }
 
-    /** Verde desde 7.0, rojo por debajo de 5.0 y neutra en medio (igual que en la web). */
+    /** Picks the score style: green from 7.0, red below 5.0 and neutral in between, as on the web. */
     private static String claseNota(double nota) {
         return nota >= 7.0 ? "nota-alta" : nota < 5.0 ? "nota-baja" : "nota-media";
     }
 
-    /** «2 G · 1 A · 1 TA» (goles, asistencias, tarjetas; el portero, valla invicta o goles recibidos). */
+    /** Summarizes actions as «2 G · 1 A · 1 TA»: goals, assists, cards, and for a goalkeeper clean sheet or goals conceded. */
     private static String resumenAcciones(Map<String, Object> j) {
         StringBuilder t = new StringBuilder();
         agregar(t, n(j, "goles"), "G");

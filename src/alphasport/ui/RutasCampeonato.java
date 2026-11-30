@@ -13,12 +13,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Rutas de UN campeonato (el elegido): sus reglas, avanzar, temporadas, divisiones y el estado. */
+/**
+ * Routes of the chosen championship: its rules, advancing, seasons, divisions and state, through
+ * {@link CampeonatoService}.
+ */
 final class RutasCampeonato implements ModuloRutas {
 
     private final CampeonatoService servicio;
     private final Presentador presentador;
 
+    /**
+     * Creates the module.
+     *
+     * @param servicio    service of the championship
+     * @param presentador turns results into JSON
+     */
     RutasCampeonato(CampeonatoService servicio, Presentador presentador) {
         this.servicio = servicio;
         this.presentador = presentador;
@@ -29,7 +38,7 @@ final class RutasCampeonato implements ModuloRutas {
         consultas.publica("catalogo", p -> presentador.catalogo())
                 .con(Permiso.VER, "estado", p -> p.api().estado());
         Permiso gestionar = Permiso.GESTIONAR_CAMPEONATO;
-        // «nuevo», «historial» e «historial/eliminar» no son de un campeonato: estan en RutasCampeonatos.
+        // "nuevo", "historial" and "historial/eliminar" are not tied to one championship; see RutasCampeonatos.
         acciones.con(gestionar, "cambiarFormato", p -> {
             servicio.cambiarFormato(p.texto("nombre"), TipoFormato.valueOf(p.texto("formato")), configuracion(p.objeto("config")));
             return p.listo(null);
@@ -49,6 +58,12 @@ final class RutasCampeonato implements ModuloRutas {
                 });
     }
 
+    /**
+     * Reads the tournament rules sent by a screen.
+     *
+     * @param c JSON object with the rules
+     * @return the configuration
+     */
     static ConfiguracionTorneo configuracion(Map<String, Object> c) {
         ConfiguracionTorneo cfg = new ConfiguracionTorneo();
         cfg.setPuntosVictoria(entero(c.get("puntosVictoria")));

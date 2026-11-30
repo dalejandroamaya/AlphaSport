@@ -13,72 +13,127 @@ import java.sql.SQLException;
 import java.util.Properties;
 
 /**
- * Conexion con PostgreSQL. Lee db.properties (Git lo ignora) y, si falta algun dato, usa localhost:5432,
- * alphasport_db y el usuario postgres. La contrasena nunca va en el codigo: sale de db.properties o de la
- * variable de entorno ALPHASPORT_DB_PASSWORD.
- *
- * Mantiene una sola conexion abierta y la reutiliza (se vuelve a abrir si se cae). Todo el trabajo se hace
- * dentro de una transaccion: {@link #ejecutar} confirma si todo salio bien y deshace todo si algo falla.
+ * PostgreSQL connection used by every DAO and repository in this package. The settings come from
+ * {@code db.properties}, the {@code DATABASE_URL} environment variable or local defaults; the password is
+ * never stored in the code. Keeps one reusable connection and runs all work inside a transaction, acting as
+ * the {@link UnidadDeTrabajo} of the PostgreSQL storage.
  */
 public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
 
+    /** File with the connection settings; Git ignores it. */
     public static final Path ARCHIVO = Path.of("db.properties");
-    /** Version del esquema que necesita el programa (la ultima de database/migraciones). */
+    /** Schema version required by the program: the last file in {@code database/migraciones}. */
     public static final int VERSION_ESQUEMA = 9;
 
-    /** Datos de conexion. */
     /**
-     * @param ssl modo SSL del driver (db.ssl): vacío = como el servidor lo permita (base local);
-     *            «require» = conexión cifrada obligatoria, como piden las bases en la nube (Neon).
+     * Connection settings.
+     *
+     * @param host    server name or address
+     * @param puerto  server port
+     * @param base    database name
+     * @param usuario database user
+     * @param clave   user password
+     * @param ssl     driver SSL mode ({@code db.ssl}): empty lets the server decide (local database);
+     *                {@code require} forces an encrypted connection, as cloud databases such as Neon demand
      */
     public record Configuracion(String host, int puerto, String base, String usuario, String clave, String ssl) {
 
-        /** Sin SSL configurado (base local o pruebas). */
+        /**
+         * Creates settings without SSL, for a local database or the tests.
+         *
+         * @param host    server name or address
+         * @param puerto  server port
+         * @param base    database name
+         * @param usuario database user
+         * @param clave   user password
+         */
         public Configuracion(String host, int puerto, String base, String usuario, String clave) {
             this(host, puerto, base, usuario, clave, "");
         }
 
-        /** true si la conexión debe ir cifrada (una base en internet). */
+        /**
+         * Tells whether the connection must be encrypted, as with a database on the internet.
+         *
+         * @return {@code true} if an SSL mode other than {@code disable} is set
+         */
         public boolean conSsl() {
             return ssl != null && !ssl.isBlank() && !ssl.equalsIgnoreCase("disable");
         }
 
+        /**
+         * Builds the JDBC URL of the database.
+         *
+         * @return the {@code jdbc:postgresql://} URL
+         */
         public String url() {
             return "jdbc:postgresql://" + host + ":" + puerto + "/" + base;
         }
 
-        /** Sin la contrasena: para mostrar en mensajes. */
+        /**
+         * Describes the connection without the password, so it can appear in messages.
+         *
+         * @return {@code user@host:port/database}
+         */
         @Override
         public String toString() {
             return usuario + "@" + host + ":" + puerto + "/" + base;
         }
     }
 
-    /** Trabajo con la base de datos que devuelve un resultado. */
+    /**
+     * Unit of database work that returns a result.
+     *
+     * @param <T> type of the result
+     */
     public interface Trabajo<T> {
+
+        /**
+         * Runs the work on an open connection.
+         *
+         * @param con connection inside the current transaction
+         * @return the result of the work
+         * @throws SQLException         if a statement fails
+         * @throws PersistenciaException if the work detects an invalid state
+         */
         T hacer(Connection con) throws SQLException, PersistenciaException;
     }
 
     private final Configuracion configuracion;
     private final String esquema;
     private Connection conexion;
-    /** Conexion de la transaccion abierta (null = ninguna): un trabajo dentro de otro se une a ella. */
+    // Connection of the open transaction; work started inside other work joins it.
     private Connection enCurso;
 
+    /**
+     * Creates a connection that works on the default schema.
+     *
+     * @param configuracion connection settings
+     */
     public ConexionDB(Configuracion configuracion) {
         this(configuracion, null);
     }
 
-    /** @param esquema esquema donde trabajar (las pruebas usan uno temporal); null = el normal */
+    /**
+     * Creates a connection that works on the given schema.
+     *
+     * @param configuracion connection settings
+     * @param esquema       schema to work on (the tests use a temporary one), or {@code null} for the default
+     */
     public ConexionDB(Configuracion configuracion, String esquema) {
         this.configuracion = configuracion;
         this.esquema = esquema;
     }
 
     /**
-     * Configuracion de db.properties con los valores por defecto para lo que falte. Si no hay db.properties y
-     * existe la variable de entorno DATABASE_URL (asi se configura en Render), se usa esa cadena. En
-     * db.properties, db.url (la cadena completa) reemplaza a db.host, db.user, db.password...
+     * Reads the connection settings, filling in defaults for anything missing.
+     * Without the file, the {@code DATABASE_URL} environment variable is used (as on Render). Inside the file,
+     * {@code db.url} replaces {@code db.host}, {@code db.user} and the other separate keys. Without
+     * {@code db.password}, the password comes from {@code ALPHASPORT_DB_PASSWORD}.
+     *
+     * @param archivo properties file to read
+     * @return the connection settings
+     * @throws PersistenciaException if the file cannot be read, the port is not a number, the SSL mode is
+     *                               unknown or the connection string is invalid
      */
     public static Configuracion leerConfiguracion(Path archivo) throws PersistenciaException {
         String cadena = System.getenv("DATABASE_URL");
@@ -93,7 +148,7 @@ public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
                 throw new PersistenciaException("No se pudo leer " + archivo, e);
             }
         }
-        // db.url: la cadena completa de Neon (la escribe configurar_base.bat).
+        // db.url holds the full Neon connection string written by configurar_base.bat.
         String url = p.getProperty("db.url");
         if (url != null && !url.isBlank()) {
             return desdeCadena(url.trim());
@@ -118,8 +173,13 @@ public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
     }
 
     /**
-     * Lee una cadena como la que da Neon: postgresql://usuario:clave@servidor/base?sslmode=require.
-     * Usa la conexion directa (sin «-pooler») y, si no dice sslmode, conexion cifrada.
+     * Parses a connection string such as {@code postgresql://user:password@server/database?sslmode=require}.
+     * Uses the direct host (without {@code -pooler}) and requires SSL when the string does not set
+     * {@code sslmode}.
+     *
+     * @param cadena connection string
+     * @return the connection settings
+     * @throws PersistenciaException if the string has no host, user or password, or is not a valid URI
      */
     static Configuracion desdeCadena(String cadena) throws PersistenciaException {
         try {
@@ -153,16 +213,22 @@ public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
     }
 
     /**
-     * Hace el trabajo en una transaccion: confirma al final o deshace todo si hay un error. Dentro de otra
-     * transaccion de este mismo hilo (una unidad de trabajo) el trabajo se une a ella: se confirma o se deshace
-     * con todo lo demas. Mientras dura, los demas hilos esperan.
+     * Runs the work in a transaction, committing at the end or rolling everything back on error.
+     * Work started inside another transaction of the same thread joins it and is committed or rolled back
+     * with the rest. Other threads wait while it runs.
+     *
+     * @param <T>     type of the result
+     * @param trabajo work to run
+     * @return the result of the work
+     * @throws PersistenciaException if a statement fails (with a readable message) or the work rejects the state
      */
     public synchronized <T> T ejecutar(Trabajo<T> trabajo) throws PersistenciaException {
         if (enCurso != null) {
             try {
                 return trabajo.hacer(enCurso);
             } catch (SQLException e) {
-                throw traducir(e); // la transaccion de afuera lo deshace todo
+                // The outer transaction rolls everything back.
+                throw traducir(e);
             }
         }
         Connection con = abierta();
@@ -187,7 +253,12 @@ public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
         return ejecutar(con -> paso.hacer());
     }
 
-    /** Comprueba que se puede conectar, que ya se ejecuto schema.sql y que no faltan migraciones. */
+    /**
+     * Checks that the database is reachable, that {@code schema.sql} was run and that no migration is missing.
+     *
+     * @throws PersistenciaException if the connection fails, the tables do not exist or the schema version is
+     *                               lower than {@link #VERSION_ESQUEMA}
+     */
     public void verificar() throws PersistenciaException {
         int version = ejecutar(con -> {
             if (Sql.uno(con, "SELECT to_regclass('torneos') IS NOT NULL", rs -> rs.getBoolean(1))) {
@@ -213,20 +284,21 @@ public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
                 Properties p = new Properties();
                 p.setProperty("user", configuracion.usuario());
                 p.setProperty("password", configuracion.clave());
-                // Una base en internet (Neon) puede tardar unos segundos en «despertar» la primera vez.
+                // A cloud database (Neon) may take a few seconds to wake up on the first connection.
                 p.setProperty("connectTimeout", configuracion.conSsl() ? "30" : "5");
                 p.setProperty("ApplicationName", "AlphaSport");
                 if (configuracion.conSsl()) {
                     p.setProperty("sslmode", configuracion.ssl());
-                    p.setProperty("tcpKeepAlive", "true"); // que el router no corte la conexión mientras no se usa
+                    // Keeps routers from dropping the idle connection.
+                    p.setProperty("tcpKeepAlive", "true");
                 }
                 if (esquema != null) {
                     p.setProperty("currentSchema", esquema);
                 }
                 conexion = conectar(p);
                 if (esquema != null) {
-                    // Algunos servidores en internet (Neon) no aplican currentSchema al conectar: se fija aquí, antes de
-                    // abrir la transacción, para que un ROLLBACK no lo deshaga.
+                    // Some cloud servers (Neon) ignore currentSchema; it is set before the transaction starts so
+                    // that a ROLLBACK cannot undo it.
                     try (java.sql.Statement st = conexion.createStatement()) {
                         st.execute("SET search_path TO \"" + esquema.replace("\"", "\"\"") + "\"");
                     }
@@ -239,7 +311,7 @@ public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
         }
     }
 
-    /** Abre la conexión. Con una base en internet, si falla la red lo intenta otra vez antes de rendirse. */
+    /** Opens the connection, retrying network failures (SQLState 08) up to three times for a cloud database. */
     private Connection conectar(Properties p) throws SQLException {
         int intentos = configuracion.conSsl() ? 3 : 1;
         for (int i = 1; ; i++) {
@@ -264,11 +336,12 @@ public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
         try {
             con.rollback();
         } catch (SQLException e) {
-            close(); // la conexion se cayo: la siguiente operacion abre otra
+            // The connection dropped; the next operation opens a new one.
+            close();
         }
     }
 
-    /** Mensaje entendible segun el tipo de error de PostgreSQL. */
+    /** Translates a PostgreSQL error into a readable message according to its SQLState. */
     private PersistenciaException traducir(SQLException e) {
         String estado = e.getSQLState() == null ? "" : e.getSQLState();
         String donde = configuracion.host() + ":" + configuracion.puerto();
@@ -286,7 +359,7 @@ public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
                     ? "Dos jugadores del campeonato tienen el mismo documento. Cada jugador debe tener el suyo: revise los documentos."
                     : e.getMessage() != null && e.getMessage().contains("jugadores_dorsal_unico")
                     ? "Dos jugadores del mismo equipo tienen el mismo dorsal." : "Error en la base de datos: " + e.getMessage(), e);
-            // Dos registros con el mismo usuario o correo al mismo tiempo: la llave UNIQUE frena el segundo.
+            // Two simultaneous sign-ups with the same user or email: the UNIQUE key rejects the second one.
             case "23505" -> new PersistenciaException(e.getMessage() != null && e.getMessage().contains("usuarios_")
                     ? "Ese nombre de usuario o correo ya está registrado. Elija otro." : "Error en la base de datos: " + e.getMessage(), e);
             default -> new PersistenciaException("Error en la base de datos: " + e.getMessage(), e);
@@ -299,7 +372,7 @@ public final class ConexionDB implements AutoCloseable, UnidadDeTrabajo {
             try {
                 conexion.close();
             } catch (SQLException e) {
-                // ya estaba cerrada
+                // Already closed.
             }
             conexion = null;
         }

@@ -21,12 +21,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Un campeonato completo (torneo, equipos, fases y partidos) repartido en sus tablas. Conserva los ids de las
- * filas y solo escribe lo que cambio: compara la huella de cada equipo, fase y partido con la ultima guardada.
+ * Writes and reads a whole {@link Campeonato} (tournament, teams, phases, matches and division movements)
+ * across its tables, coordinating {@link TorneoDAO}, {@link EquipoDAO}, {@link FaseDAO}, {@link PartidoDAO}
+ * and {@link MovimientoDAO}. Row ids are preserved and only changed parts are written: each team, phase and
+ * match is compared with the fingerprint stored after the last save.
  */
 final class CampeonatoDAO {
 
-    /** Huella de cada parte tal como esta en la base de datos («P12» = partido 12). */
+    /** Fingerprint of each part as it is in the database, keyed for example as {@code P12} for match 12. */
     static final class Huellas {
         private final Map<String, String> porParte = new HashMap<>();
     }
@@ -37,10 +39,23 @@ final class CampeonatoDAO {
     private final PartidoDAO partidos = new PartidoDAO(equipos);
     private final MovimientoDAO movimientos = new MovimientoDAO();
 
+    /**
+     * Returns the tournament DAO shared with the repositories.
+     *
+     * @return the tournament DAO
+     */
     TorneoDAO torneos() {
         return torneos;
     }
 
+    /**
+     * Reads a complete championship.
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @return the championship with its teams, phases, matches and movements
+     * @throws SQLException if a query fails
+     */
     Campeonato leer(Connection con, int idTorneo) throws SQLException {
         Campeonato c = torneos.leer(con, idTorneo);
         c.getEquipos().addAll(equipos.listar(con, idTorneo));
@@ -50,7 +65,18 @@ final class CampeonatoDAO {
         return c;
     }
 
-    /** Escribe el campeonato en el torneo indicado y devuelve sus huellas nuevas. */
+    /**
+     * Writes the championship into the given tournament row, touching only the parts that changed.
+     * Rows that no longer exist are deleted first (matches, then phases, then teams).
+     *
+     * @param con      open connection
+     * @param idTorneo database id of the tournament
+     * @param c        championship to write
+     * @param antes    fingerprints of the last save, or empty ones to write everything
+     * @return the fingerprints of what is now stored
+     * @throws SQLException          if a statement fails
+     * @throws PersistenciaException if a fingerprint cannot be computed
+     */
     Huellas escribir(Connection con, int idTorneo, Campeonato c, Huellas antes) throws SQLException, PersistenciaException {
         numerarJugadores(c);
         Huellas ahora = huellas(c);
@@ -87,7 +113,7 @@ final class CampeonatoDAO {
         return ahora;
     }
 
-    /** Borra lo que ya no existe: primero los partidos, luego las fases y al final los equipos. */
+    /** Deletes rows that no longer exist, in dependency order: matches, then phases, then teams. */
     private void quitarSobrantes(Connection con, int idTorneo, Campeonato c) throws SQLException {
         for (Map.Entry<Integer, Integer> p : partidos.ids(con, idTorneo).entrySet()) {
             if (c.buscarPartido(p.getKey()) == null) {
@@ -103,8 +129,8 @@ final class CampeonatoDAO {
     }
 
     /**
-     * Los archivos muy viejos traen jugadores sin id: en la base de datos todos lo necesitan. Una persona
-     * no puede estar dos veces en el mismo torneo: si un codigo se repite, el segundo pasa a ser otra persona.
+     * Gives an id to players from very old files, which the database requires, and turns a repeated person
+     * code into a new person, because one person cannot appear twice in the same tournament.
      */
     private static void numerarJugadores(Campeonato c) {
         Set<String> personas = new HashSet<>();
@@ -120,8 +146,14 @@ final class CampeonatoDAO {
             }
         }
     }
-    /* ---------------------------------------------------------------- huellas */
 
+    /**
+     * Computes the fingerprint of every team, phase, match and of the division movements.
+     *
+     * @param c championship to fingerprint
+     * @return the fingerprints by part
+     * @throws PersistenciaException if a part cannot be serialized
+     */
     Huellas huellas(Campeonato c) throws PersistenciaException {
         Huellas h = new Huellas();
         for (int i = 0; i < c.getEquipos().size(); i++) {
@@ -142,6 +174,7 @@ final class CampeonatoDAO {
         return !ahora.porParte.get(parte).equals(antes.porParte.get(parte));
     }
 
+    /** Fingerprints a part as the SHA-256 of its Java serialization. */
     private static String huella(Serializable parte) throws PersistenciaException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream salida = new ObjectOutputStream(bytes)) {

@@ -6,9 +6,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Rutas de noticias y comentarios del campeonato elegido. Cualquiera con sesion propone y comenta; publicar,
- * aprobar y eliminar es de quien modera ese campeonato, su Organizador (y solo el ve las propuestas pendientes).
- * Que noticias se ven y quien modera lo decide {@link ApiControlador} con el gestor de campeonatos.
+ * News and comment routes of the chosen championship. Anyone signed in proposes and comments; publishing,
+ * approving and deleting belong to the championship's organizer, who alone sees pending proposals. Which news is
+ * visible and who moderates is decided by {@link ApiControlador} with the championship manager.
  */
 final class RutasNoticias implements ModuloRutas {
 
@@ -39,14 +39,13 @@ final class RutasNoticias implements ModuloRutas {
         });
     }
 
-    /** La respuesta normal mas las noticias actualizadas. */
     private Map<String, Object> respuesta(Peticion p, String mensaje) {
         Map<String, Object> r = p.listo(mensaje);
         r.put("noticias", noticias(p));
         return r;
     }
 
-    /** El feed del campeonato para todos y las pendientes solo para quien lo modera. */
+    /** Returns the championship feed for everyone and the pending proposals only for its moderator. */
     private Map<String, Object> noticias(Peticion p) {
         NoticiasService noticias = p.api().noticiasParaLeer();
         boolean moderador = p.api().moderaNoticias();

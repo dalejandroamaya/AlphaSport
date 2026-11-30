@@ -4,51 +4,57 @@ import java.io.Serializable;
 import java.util.ArrayList;
 
 /**
- * Reglas configurables de un campeonato. No todas aplican a todos los
- * formatos; el dialogo de nuevo campeonato solo muestra las que sirven.
+ * Configurable rules of a {@link Campeonato}: points, legs, group sizes, playoffs, Swiss rounds, divisions and the
+ * {@link CriterioDesempate} order. Not every rule applies to every {@link TipoFormato}; the new-championship dialog
+ * shows only the relevant ones.
  */
 public class ConfiguracionTorneo implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    /** Short-tournament playoff played as a bracket. */
     public static final String PLAYOFF_LLAVE = "LLAVE";
+    /** Short-tournament playoff played as quadrangular groups. */
     public static final String PLAYOFF_CUADRANGULARES = "CUADRANGULARES";
 
     private int puntosVictoria = 3;
     private int puntosEmpate = 1;
 
-    // Liga, grupos y fase regular
+    // League, groups and regular season.
     private boolean idaYVuelta = false;
 
-    // Eliminatorias
+    // Knockout rounds.
     private boolean eliminatoriaIdaYVuelta = false;
     private boolean finalUnica = true;
     private boolean sorteoAleatorio = true;
 
-    // Grupos + eliminatoria
+    // Groups plus knockout.
     private int tamanoGrupo = 4;
     private int clasificadosPorGrupo = 2;
 
-    // Torneo corto
+    // Short tournament.
     private int clasificadosPlayoff = 8;
     private String tipoPlayoff = PLAYOFF_LLAVE;
     private boolean ventajaDeportiva = true;
 
-    // Sistema suizo
+    // Swiss system.
     private int rondasSuizo = 8;
     private int directosSuizo = 8;
     private int repechajeSuizo = 16;
 
-    // Doble eliminacion
+    // Double elimination.
     private boolean granFinalConReinicio = true;
 
-    // Liga con divisiones (Liga A, Liga B...). En archivos anteriores vale 0 = una sola division.
+    /** Maximum number of divisions in a league with divisions (Liga A, Liga B...). */
     public static final int MAXIMO_DIVISIONES = 6;
+    // Older files store 0, read as a single division.
     private int divisiones = 1;
-    private int ascensos = 2;      // equipos que suben y bajan entre divisiones en cada temporada
+    // Teams promoted and relegated between divisions each season.
+    private int ascensos = 2;
 
     private ArrayList<CriterioDesempate> criterios = new ArrayList<>();
 
+    /** Creates the default configuration: 3 and 1 points, single legs and the default tiebreakers. */
     public ConfiguracionTorneo() {
         criterios.add(CriterioDesempate.DIFERENCIA_GOLES);
         criterios.add(CriterioDesempate.GOLES_A_FAVOR);
@@ -57,6 +63,12 @@ public class ConfiguracionTorneo implements Serializable {
         criterios.add(CriterioDesempate.SORTEO);
     }
 
+    /**
+     * Describes the rules that apply to a format, one per line, ending with the tiebreakers.
+     *
+     * @param formato championship format
+     * @return the summary text
+     */
     public String resumen(TipoFormato formato) {
         String texto = "Puntos: victoria " + puntosVictoria + ", empate " + puntosEmpate + "\n";
         switch (formato) {
@@ -116,7 +128,6 @@ public class ConfiguracionTorneo implements Serializable {
         return texto;
     }
 
-    // ---------------- getters y setters ----------------
     public int getPuntosVictoria() {
         return puntosVictoria;
     }
@@ -237,7 +248,11 @@ public class ConfiguracionTorneo implements Serializable {
         this.granFinalConReinicio = granFinalConReinicio;
     }
 
-    /** Cantidad de divisiones de la liga (1 = liga normal). */
+    /**
+     * Returns the number of league divisions.
+     *
+     * @return from {@code 1} (a normal league) to {@link #MAXIMO_DIVISIONES}
+     */
     public int getDivisiones() {
         return Math.max(1, Math.min(MAXIMO_DIVISIONES, divisiones));
     }
@@ -246,7 +261,11 @@ public class ConfiguracionTorneo implements Serializable {
         this.divisiones = Math.max(1, Math.min(MAXIMO_DIVISIONES, divisiones));
     }
 
-    /** Equipos que ascienden (y descienden) entre dos divisiones al pasar a la siguiente temporada. */
+    /**
+     * Returns how many teams are promoted (and relegated) between two divisions at the next season.
+     *
+     * @return the number of teams, never negative
+     */
     public int getAscensos() {
         return Math.max(0, ascensos);
     }
@@ -255,7 +274,12 @@ public class ConfiguracionTorneo implements Serializable {
         this.ascensos = Math.max(0, ascensos);
     }
 
-    /** «Liga A», «Liga B»... */
+    /**
+     * Returns the name of a division: «Liga A», «Liga B»...
+     *
+     * @param indice division index
+     * @return the division name
+     */
     public static String nombreDivision(int indice) {
         return "Liga " + Fase.letraGrupo(indice);
     }

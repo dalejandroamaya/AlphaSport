@@ -17,13 +17,14 @@ import java.util.Optional;
 import java.util.Map;
 
 /**
- * Noticias y comentarios en PostgreSQL. La tabla guarda el nombre de cada foto; los archivos los guarda un
+ * PostgreSQL implementation of {@link RepositorioNoticias} for news and their comments. The table stores
+ * only the name of each photo; the image bytes are kept by an
  * {@link alphasport.persistence.RepositorioImagenes}.
  */
 public class PostgresRepositorioNoticias implements RepositorioNoticias {
 
     private static final DateTimeFormatter FORMATO = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-    /** Con el codigo del campeonato de cada noticia (LEFT JOIN: las generales no tienen). */
+    // LEFT JOIN because general news are not tied to a championship.
     private static final String COLUMNAS = """
             SELECT n.id, n.titulo, n.cuerpo, n.autor, n.rol_autor, n.fecha, n.imagen_ruta, n.aprobado, t.codigo AS campeonato
               FROM noticias n LEFT JOIN torneos t ON t.id = n.torneo_id
@@ -31,6 +32,11 @@ public class PostgresRepositorioNoticias implements RepositorioNoticias {
 
     private final ConexionDB conexion;
 
+    /**
+     * Creates the repository on the given connection.
+     *
+     * @param conexion database connection
+     */
     public PostgresRepositorioNoticias(ConexionDB conexion) {
         this.conexion = conexion;
     }
@@ -46,8 +52,8 @@ public class PostgresRepositorioNoticias implements RepositorioNoticias {
     }
 
     /**
-     * Dos consultas: las noticias y, de una vez, los comentarios de todas. Con un campeonato: las suyas (de su
-     * torneo en curso) y las generales.
+     * Loads the news and then all their comments in a second query. With a championship code, returns its news
+     * plus the general ones.
      */
     private static List<Noticia> listar(Connection con, boolean aprobadas, String campeonato) throws SQLException {
         Map<Integer, Noticia> porId = new HashMap<>();
@@ -61,7 +67,8 @@ public class PostgresRepositorioNoticias implements RepositorioNoticias {
         Sql.listar(con, """
                 SELECT c.noticia_id, c.id, c.autor, c.texto, c.fecha FROM comentarios c JOIN noticias n ON n.id = c.noticia_id
                  WHERE n.aprobado = ? ORDER BY c.id""", rs -> {
-            Noticia n = porId.get(rs.getInt(1)); // las de otros campeonatos no estan en la lista
+            // Comments of news from other championships are not in the list.
+            Noticia n = porId.get(rs.getInt(1));
             if (n != null) {
                 n.getComentarios().add(leerComentario(rs));
             }
@@ -85,16 +92,16 @@ public class PostgresRepositorioNoticias implements RepositorioNoticias {
     @Override
     public void insertar(Noticia n) throws PersistenciaException {
         conexion.ejecutar(con -> {
-            // Primero el id del torneo en curso de su campeonato (SELECT), y luego el INSERT.
             Integer torneo = n.getCampeonato() == null ? null
                     : Sql.uno(con, "SELECT id FROM torneos WHERE codigo = ? AND situacion = 'ACTUAL'", rs -> rs.getInt(1), n.getCampeonato());
             if (n.getCampeonato() != null && torneo == null) {
                 throw new PersistenciaException("El campeonato de la noticia ya no está en curso.", null);
             }
+            // The rol_autor column still uses the original role names ADMIN and VISITANTE.
             n.setId(Sql.insertar(con, """
                     INSERT INTO noticias (torneo_id, titulo, cuerpo, autor, rol_autor, fecha, imagen_ruta, aprobado)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
-                    torneo, n.getTitulo(), n.getCuerpo(), n.getAutor(), n.getRolAutor() == Rol.ORGANIZADOR ? "ADMIN" : "VISITANTE", // nombres de la columna
+                    torneo, n.getTitulo(), n.getCuerpo(), n.getAutor(), n.getRolAutor() == Rol.ORGANIZADOR ? "ADMIN" : "VISITANTE",
                     momento(n.getFecha()), Sql.nulo(n.getImagenRuta()), n.isAprobado()));
             return null;
         });
@@ -108,7 +115,8 @@ public class PostgresRepositorioNoticias implements RepositorioNoticias {
 
     @Override
     public void eliminar(int id) throws PersistenciaException {
-        conexion.ejecutar(con -> Sql.cambiar(con, "DELETE FROM noticias WHERE id = ?", id)); // los comentarios se van en cascada
+        // Comments are removed by ON DELETE CASCADE.
+        conexion.ejecutar(con -> Sql.cambiar(con, "DELETE FROM noticias WHERE id = ?", id));
     }
 
     @Override
@@ -130,8 +138,6 @@ public class PostgresRepositorioNoticias implements RepositorioNoticias {
         return conexion.ejecutar(con -> Sql.uno(con, "SELECT EXISTS (SELECT 1 FROM noticias WHERE imagen_ruta = ? AND (aprobado OR ?))",
                 rs -> rs.getBoolean(1), nombre, incluirPendientes));
     }
-
-    /* ---------------------------------------------------------------- filas */
 
     private static Noticia leer(java.sql.ResultSet rs) throws SQLException {
         Noticia n = new Noticia(rs.getInt("id"), rs.getString("titulo"), rs.getString("cuerpo"), rs.getString("autor"),

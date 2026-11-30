@@ -1,8 +1,8 @@
 -- =====================================================================
---  Migracion 002 · tabla personas
---  Cada jugador apunta a la persona que es, la misma en todas las
---  temporadas y copias del historial. Necesita la migracion 001.
---  Va en una transaccion y se puede repetir: si ya se aplico no cambia nada.
+--  Migration 002 · personas table
+--  Each player points to the person it is, the same in every
+--  season and history copy. Requires migration 001.
+--  Runs in a transaction and can be repeated: if already applied, nothing changes.
 -- =====================================================================
 BEGIN;
 
@@ -24,9 +24,9 @@ CREATE TABLE IF NOT EXISTS personas (
 
 ALTER TABLE jugadores ADD COLUMN IF NOT EXISTS persona_id INTEGER REFERENCES personas (id);
 
--- Una persona por jugador de cada campeonato. El campeonato en curso y sus copias del historial
--- comparten el codigo del torneo y el numero del jugador: son la misma persona.
--- El nombre y el documento se toman del campeonato en curso, o de la copia mas reciente.
+-- One person per player of each championship. The active championship and its history copies
+-- share the tournament code and the player number, so they are the same person.
+-- Name and document come from the active championship, or from the most recent copy.
 CREATE TEMP TABLE personas_nuevas ON COMMIT DROP AS
 SELECT DISTINCT ON (t.codigo, j.numero) t.codigo AS torneo, j.numero, gen_random_uuid() AS codigo, j.nombre, j.documento
   FROM jugadores j

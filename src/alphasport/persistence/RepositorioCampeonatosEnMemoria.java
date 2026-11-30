@@ -9,9 +9,9 @@ import java.util.Optional;
 import java.util.function.IntFunction;
 
 /**
- * Varios campeonatos en curso en memoria, para las pruebas. Cada uno se guarda como copia (no se comparte el
- * objeto) y con una version, como en PostgreSQL: dos repositorios del mismo campeonato notan los cambios del otro
- * y no se pisan.
+ * In-memory {@link RepositorioCampeonatos} for the tests. Each championship is stored as a copy, never the shared
+ * object, and with a version as in PostgreSQL, so two repositories of the same championship notice each other's
+ * changes and never overwrite them.
  */
 public class RepositorioCampeonatosEnMemoria implements RepositorioCampeonatos {
 
@@ -19,13 +19,19 @@ public class RepositorioCampeonatosEnMemoria implements RepositorioCampeonatos {
     }
 
     private final Map<String, Guardado> guardados = new LinkedHashMap<>();
-    /** Nombre del organizador a partir de su id (en la base sale de la tabla usuarios). */
+    // Organizer name by id; the database reads it from the usuarios table.
     private final IntFunction<String> organizadores;
 
+    /** Creates an empty repository whose owners have no display name. */
     public RepositorioCampeonatosEnMemoria() {
         this(id -> null);
     }
 
+    /**
+     * Creates an empty repository.
+     *
+     * @param organizadores gives an organizer's display name from its id
+     */
     public RepositorioCampeonatosEnMemoria(IntFunction<String> organizadores) {
         this.organizadores = organizadores;
     }
@@ -65,11 +71,11 @@ public class RepositorioCampeonatosEnMemoria implements RepositorioCampeonatos {
         return true;
     }
 
-    /** Repositorio atado a un campeonato (por su codigo). */
+    /** Repository bound to one championship by its code. */
     private final class Uno implements RepositorioCampeonato {
 
         private String codigo;
-        /** Version que este repositorio leyo o guardo por ultima vez (0 = ninguna). */
+        // Version this repository last read or stored (0 = none).
         private int conocida;
 
         Uno(String codigo) {
@@ -85,7 +91,8 @@ public class RepositorioCampeonatosEnMemoria implements RepositorioCampeonatos {
                     throw new PersistenciaException("Otro programa cambió el campeonato al mismo tiempo.", null);
                 }
                 if (codigo != null && !codigo.equals(c.getCodigo())) {
-                    guardados.remove(codigo); // se rehizo con otro codigo (otro formato o un respaldo)
+                    // Rebuilt with another code (another format or a backup).
+                    guardados.remove(codigo);
                 }
                 codigo = c.getCodigo();
                 Guardado previo = guardados.get(codigo);

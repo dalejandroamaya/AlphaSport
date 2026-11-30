@@ -11,49 +11,68 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Registro de cuentas e inicio de sesion. Las cuentas las da un {@link RepositorioUsuarios} (el servicio no
- * sabe si estan en memoria o en la base de datos) y la clave se guarda y se compara como hash con un
- * {@link VerificadorClaves}: en ningun lado se guarda ni se muestra la clave.
+ * Account sign-up and sign-in. Accounts come from a {@link RepositorioUsuarios}, so the service does not know
+ * whether they live in memory or in the database, and passwords are stored and compared only as hashes through
+ * a {@link VerificadorClaves}. It also holds the account rules (username, email and password) shared with the
+ * screens and with {@code web/js/service/cuentas.js}, and exposes the {@link PerfilService} of the same accounts.
  */
 public class AutenticacionService {
 
+    /** Minimum username length. */
     public static final int USUARIO_MINIMO = 4;
+    /** Maximum username length. */
     public static final int USUARIO_MAXIMO = 20;
-    /** La ayuda bajo el campo «Usuario» (web y escritorio): exactamente estas reglas. */
+    /** Help text shown under the username field (web and desktop); it states exactly these rules. */
     public static final String AYUDA_USUARIO = "De 4 a 20 caracteres: letras a-z sin tilde, números y . _ -. Empieza con letra, "
             + "no termina en . _ -, sin dos signos seguidos, no solo números. No se permiten: admin, administrador, root, "
             + "organizador, aficionado, visitante ni soporte.";
+    /** Minimum display-name length. */
     public static final int NOMBRE_MINIMO = 2;
+    /** Maximum display-name length. */
     public static final int NOMBRE_MAXIMO = 80;
+    /** Maximum email length. */
     public static final int CORREO_MAXIMO = 254;
+    /** Maximum length of the part before the {@code @}. */
     public static final int CORREO_LOCAL_MAXIMO = 64;
+    /** Maximum length of each domain label. */
     public static final int CORREO_ETIQUETA_MAXIMA = 63;
+    /** Minimum password length. */
     public static final int CLAVE_MINIMA = 8;
+    /** Maximum password length. */
     public static final int CLAVE_MAXIMA = 128;
 
-    /** Signos permitidos en el usuario, ademas de letras a-z y numeros. */
     private static final String SIGNOS_USUARIO = "._-";
-    /** Nombres que nadie puede tomar (se comparan ya en minusculas). */
+    /** Usernames nobody can take, compared in lower case. */
     public static final java.util.Set<String> USUARIOS_RESERVADOS =
             java.util.Set.of("admin", "administrador", "root", "organizador", "aficionado", "visitante", "soporte");
 
     /**
-     * Una regla de la cuenta (usuario o contraseña) para la lista que se marca mientras se escribe.
+     * Account rule (username or password) for the checklist shown while typing.
      *
-     * @param texto lo que muestra la lista (por ejemplo «Una letra mayúscula»)
-     * @param falta como se nombra cuando no se cumple (en la contraseña, dentro de «Falta: …»)
+     * @param texto  text shown in the list, for example {@code Una letra mayúscula}
+     * @param falta  how the rule is named when it fails (for the password, inside {@code Falta: …})
+     * @param cumple whether the text being typed meets the rule
      */
     public record Regla(String texto, String falta, boolean cumple) {
     }
 
     /**
-     * Lo que envia la pantalla «Registrarse».
+     * Data sent by the sign-up screen.
      *
-     * @param tipo ORGANIZADOR o AFICIONADO: cualquier otro valor se rechaza
+     * @param usuario      username
+     * @param nombre       display name
+     * @param correo       email
+     * @param clave        password
+     * @param confirmacion password confirmation
+     * @param tipo         {@code ORGANIZADOR} or {@code AFICIONADO}; any other value is rejected
      */
     public record SolicitudRegistro(String usuario, String nombre, String correo, String clave, String confirmacion, String tipo) {
 
-        /** No muestra las claves si la solicitud se imprime en un mensaje o en un log. */
+        /**
+         * Describes the request without the passwords, so it can be printed in a message or a log.
+         *
+         * @return the username and account type
+         */
         @Override
         public String toString() {
             return "SolicitudRegistro[usuario=" + usuario + ", tipo=" + tipo + "]";
@@ -62,15 +81,25 @@ public class AutenticacionService {
 
     private final RepositorioUsuarios usuarios;
     private final VerificadorClaves verificador;
-    /** Hash de una clave que nadie usa: con un usuario que no existe se hace el mismo trabajo (no se nota en el tiempo). */
+    // Hash of a password nobody uses: an unknown user costs the same work, so timing reveals nothing.
     private final String hashFicticio;
-    /** «Mi perfil» con las mismas cuentas; el codigo de verificacion va por el enviador de demostracion. */
     private final PerfilService perfil;
 
+    /**
+     * Returns the profile service of the same accounts; verification codes go through the demo sender.
+     *
+     * @return the profile service
+     */
     public PerfilService perfil() {
         return perfil;
     }
 
+    /**
+     * Creates the service.
+     *
+     * @param usuarios    account storage
+     * @param verificador password hashing and comparison
+     */
     public AutenticacionService(RepositorioUsuarios usuarios, VerificadorClaves verificador) {
         this.usuarios = usuarios;
         this.verificador = verificador;
@@ -78,15 +107,20 @@ public class AutenticacionService {
         this.perfil = new PerfilService(usuarios, verificador, new EnviadorCorreoDemostracion(), java.time.Clock.systemUTC());
     }
 
-    /** Solo para pruebas: las cuentas de prueba en memoria (admin y visitante) y PBKDF2. */
+    /** Creates the service for the tests, with the in-memory demo accounts and PBKDF2. */
     public AutenticacionService() {
         this(RepositorioUsuariosEnMemoria.demostracion(), new ClavesPbkdf2());
     }
 
     /**
-     * Inicia sesion con usuario y clave. Si falla, el mensaje es el mismo exista o no el usuario.
+     * Signs in with username and password. Password strength is not checked, so older accounts still work, and
+     * the error message is the same whether the user exists or not.
      *
-     * @throws ReglaNegocioException con codigo LOGIN si los datos no coinciden.
+     * @param usuario username, in any letter case
+     * @param clave   password
+     * @return the signed-in user
+     * @throws ReglaNegocioException with code {@code LOGIN} if the credentials do not match
+     * @throws PersistenciaException if the account cannot be read
      */
     public Usuario iniciarSesion(String usuario, String clave) throws PersistenciaException {
         Optional<CuentaUsuario> cuenta = usuarios.buscar(usuario);
@@ -98,10 +132,13 @@ public class AutenticacionService {
     }
 
     /**
-     * Crea una cuenta Organizador o Aficionado y devuelve el usuario para abrirle la sesion. Primero valida
-     * todos los datos; la clave se guarda solo como hash.
+     * Creates an Organizador or Aficionado account after validating every field; the password is stored only
+     * as a hash.
      *
-     * @throws ReglaNegocioException con el primer dato que no sirve, o si el usuario o el correo ya estan en uso.
+     * @param datos sign-up data
+     * @return the new user, ready to open its session
+     * @throws ReglaNegocioException with the first invalid field, or if the username or email is already in use
+     * @throws PersistenciaException if the account cannot be stored or read back
      */
     public Usuario registrar(SolicitudRegistro datos) throws PersistenciaException {
         String usuario = validarUsuario(datos.usuario());
@@ -116,12 +153,17 @@ public class AutenticacionService {
             case CREADA -> {
             }
         }
-        // Se vuelve a leer para tener su id (la llave de la tabla usuarios), que identifica al dueno de sus campeonatos.
+        // Read again to get its database id, which identifies the owner of its championships.
         return usuarios.buscar(usuario).orElseThrow(() -> new ReglaNegocioException("No se pudo leer la cuenta recien creada.")).comoUsuario();
     }
 
-    /* ---------------------------------------------------------------- validaciones */
-
+    /**
+     * Validates and normalizes a username.
+     *
+     * @param texto username as typed
+     * @return the username in lower case without surrounding spaces
+     * @throws ReglaNegocioException naming every rule it fails
+     */
     static String validarUsuario(String texto) {
         String usuario = RepositorioUsuarios.normalizar(texto);
         String problema = problemaUsuario(usuario);
@@ -132,8 +174,11 @@ public class AutenticacionService {
     }
 
     /**
-     * Las 7 reglas del nombre de usuario (ya en minusculas) y si las cumple, para la lista en vivo del registro.
-     * El mismo orden y los mismos textos que cuentas.js.
+     * Evaluates the seven username rules for the live checklist of the sign-up screen, in the same order and
+     * with the same texts as {@code cuentas.js}.
+     *
+     * @param texto username as typed
+     * @return each rule with whether it is met
      */
     public static List<Regla> reglasUsuario(String texto) {
         String u = RepositorioUsuarios.normalizar(texto);
@@ -160,7 +205,12 @@ public class AutenticacionService {
                 new Regla("No es un nombre reservado", "Ese nombre de usuario está reservado. Elija otro.", !USUARIOS_RESERVADOS.contains(u)));
     }
 
-    /** Por que no sirve el usuario, nombrando cada regla que no cumple, o null si sirve. */
+    /**
+     * Explains why a username is not valid.
+     *
+     * @param texto username as typed
+     * @return the message of every failed rule, or {@code null} if it is valid
+     */
     public static String problemaUsuario(String texto) {
         if (RepositorioUsuarios.normalizar(texto).isEmpty()) {
             return "Escriba un nombre de usuario.";
@@ -168,12 +218,19 @@ public class AutenticacionService {
         return problemas(reglasUsuario(texto));
     }
 
-    /** Los mensajes de las reglas que no se cumplen, uno tras otro, o null si se cumplen todas. */
+    /** Joins the messages of the failed rules, or returns {@code null} if all are met. */
     private static String problemas(List<Regla> reglas) {
         List<String> mensajes = reglas.stream().filter(r -> !r.cumple()).map(Regla::falta).toList();
         return mensajes.isEmpty() ? null : String.join(" ", mensajes);
     }
 
+    /**
+     * Validates a display name and collapses its spaces.
+     *
+     * @param texto name as typed
+     * @return the cleaned name
+     * @throws ReglaNegocioException if its length is outside {@link #NOMBRE_MINIMO}..{@link #NOMBRE_MAXIMO}
+     */
     static String validarNombre(String texto) {
         String nombre = texto == null ? "" : texto.trim().replaceAll("\\s+", " ");
         if (nombre.length() < NOMBRE_MINIMO || nombre.length() > NOMBRE_MAXIMO) {
@@ -183,10 +240,11 @@ public class AutenticacionService {
     }
 
     /**
-     * Valida el correo regla por regla y explica la primera que no cumple (el mismo texto que cuentas.js):
-     * una sola @ y hasta 254 caracteres; antes de la @, de 1 a 64 letras, numeros y . _ % + - sin punto al
-     * inicio, al final ni dos seguidos; despues, partes separadas por punto de 1 a 63 letras, numeros o guion
-     * (sin guion al inicio ni al final) y una extension final de al menos 2 letras.
+     * Validates and normalizes an email address.
+     *
+     * @param texto email as typed
+     * @return the email in lower case without surrounding spaces
+     * @throws ReglaNegocioException with the first rule it fails, as described in {@link #problemaCorreo}
      */
     static String validarCorreo(String texto) {
         String correo = RepositorioUsuarios.normalizar(texto);
@@ -197,7 +255,15 @@ public class AutenticacionService {
         return correo;
     }
 
-    /** Por que no sirve el correo (se pasa a minusculas y sin espacios alrededor), o null si sirve. */
+    /**
+     * Explains why an email is not valid, checking the rules one by one with the same texts as
+     * {@code cuentas.js}: a single {@code @} and at most 254 characters; before the {@code @}, 1 to 64 letters,
+     * digits and {@code . _ % + -} without a dot at either end or two in a row; after it, dot-separated labels of
+     * 1 to 63 letters, digits or hyphens (no hyphen at either end) and a final extension of at least 2 letters.
+     *
+     * @param texto email as typed; it is lower-cased and trimmed first
+     * @return the first failed rule, or {@code null} if the email is valid
+     */
     public static String problemaCorreo(String texto) {
         String correo = RepositorioUsuarios.normalizar(texto);
         if (correo.isEmpty()) {
@@ -270,11 +336,18 @@ public class AutenticacionService {
         return null;
     }
 
-    /** Letra sin tilde (ya en minusculas) o numero. */
     private static boolean letraONumero(char c) {
         return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
     }
 
+    /**
+     * Validates a new password and its confirmation.
+     *
+     * @param clave        password
+     * @param confirmacion confirmation typed again
+     * @return the password
+     * @throws ReglaNegocioException naming every missing rule, or if the confirmation differs
+     */
     static String validarClave(String clave, String confirmacion) {
         String problema = problemaClave(clave);
         if (problema != null) {
@@ -286,13 +359,12 @@ public class AutenticacionService {
         return clave;
     }
 
-    /** Lo que se encontro al recorrer la clave carácter por carácter. */
     private record RevisionClave(List<Regla> reglas, boolean espacios, boolean control, boolean larga) {
     }
 
     /**
-     * Recorre la clave carácter por carácter (igual que cuentas.js) y anota que tiene: mayuscula, minuscula,
-     * numero, caracter especial (ni letra, ni numero, ni espacio), espacios y caracteres de control.
+     * Scans the password one code point at a time, as {@code cuentas.js} does, noting upper case, lower case,
+     * digits, special characters (neither letter, digit nor space), spaces and control characters.
      */
     private static RevisionClave revisarClave(String clave) {
         String c = clave == null ? "" : clave;
@@ -325,14 +397,23 @@ public class AutenticacionService {
         return new RevisionClave(reglas, espacios, control, c.length() > CLAVE_MAXIMA);
     }
 
-    /** Las 5 reglas de la contraseña y si esta clave las cumple, para marcarlas en la pantalla de registro. */
+    /**
+     * Evaluates the five password rules for the live checklist of the sign-up and profile screens.
+     *
+     * @param clave password as typed
+     * @return each rule with whether it is met
+     */
     public static List<Regla> reglasClave(String clave) {
         return revisarClave(clave).reglas();
     }
 
     /**
-     * Por que no sirve la clave, nombrando todo lo que falta (por ejemplo «Falta: un número y un carácter
-     * especial.»), o null si sirve. No revisa la confirmacion. El mismo texto que cuentas.js.
+     * Explains why a password is not valid, naming everything that is missing (for example
+     * {@code Falta: un número y un carácter especial.}) with the same texts as {@code cuentas.js}. The
+     * confirmation is not checked.
+     *
+     * @param clave password as typed
+     * @return the problems found, or {@code null} if the password is valid
      */
     public static String problemaClave(String clave) {
         RevisionClave r = revisarClave(clave);
@@ -358,7 +439,7 @@ public class AutenticacionService {
         return partes.isEmpty() ? null : String.join(" ", partes);
     }
 
-    /** «a», «a y b», «a, b y c». */
+    /** Joins items as a Spanish list: {@code a}, {@code a y b}, {@code a, b y c}. */
     private static String enLista(List<String> cosas) {
         if (cosas.size() == 1) {
             return cosas.get(0);
@@ -366,7 +447,14 @@ public class AutenticacionService {
         return String.join(", ", cosas.subList(0, cosas.size() - 1)) + " y " + cosas.get(cosas.size() - 1);
     }
 
-    /** Solo ORGANIZADOR o AFICIONADO: un valor enviado por el cliente nunca puede dar otro rol. */
+    /**
+     * Converts the account type sent by the client; only these two values are accepted, so a client can never
+     * obtain another role.
+     *
+     * @param tipo {@code ORGANIZADOR} or {@code AFICIONADO}
+     * @return the matching role
+     * @throws ReglaNegocioException for any other value
+     */
     static Rol validarTipo(String tipo) {
         if (Rol.ORGANIZADOR.name().equals(tipo)) {
             return Rol.ORGANIZADOR;

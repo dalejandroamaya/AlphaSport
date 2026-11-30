@@ -11,16 +11,17 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Un campeonato en curso en PostgreSQL. Cada guardado es una transaccion y sube la version del torneo: si otro
- * programa (el escritorio o la web) guardo antes, no se pisa su cambio y se avisa.
+ * PostgreSQL implementation of {@link RepositorioCampeonato} for one active championship, stored through
+ * {@link CampeonatoDAO}. Every save is a transaction that increments the tournament version, so a concurrent
+ * save from another program (desktop or web) is detected instead of overwritten.
  * <p>
- * Hay dos formas de usarlo:
+ * Two modes exist:
  * <ul>
- * <li>{@link #de(ConexionDB, String)} y {@link #nuevo(ConexionDB)}: atado a UN torneo (por su codigo). Es lo que
- * usa {@link PostgresRepositorioCampeonatos} con varios campeonatos en curso: guardar, archivar o eliminar solo
- * toca ese torneo, nunca otro.</li>
- * <li>{@link #PostgresRepositorioCampeonato(ConexionDB)}: «el» campeonato en curso, como antes de que hubiera
- * varios (pruebas y {@link MigradorArchivos}). Si hay mas de uno en curso, avisa en vez de elegir uno.</li>
+ * <li>{@link #de(ConexionDB, String)} and {@link #nuevo(ConexionDB)} bind the repository to one tournament
+ * code, as {@link PostgresRepositorioCampeonatos} does; saving, archiving or deleting only touches that
+ * tournament.</li>
+ * <li>{@link #PostgresRepositorioCampeonato(ConexionDB)} uses the single active championship (tests and
+ * {@link MigradorArchivos}) and fails if more than one is active.</li>
  * </ul>
  */
 public class PostgresRepositorioCampeonato implements RepositorioCampeonato {
@@ -28,15 +29,18 @@ public class PostgresRepositorioCampeonato implements RepositorioCampeonato {
     private final ConexionDB conexion;
     private final CampeonatoDAO campeonatos = new CampeonatoDAO();
     private final CalificacionDAO calificaciones = new CalificacionDAO();
-    /** true = «el unico en curso»; false = atado al torneo de {@link #codigo}. */
     private final boolean unico;
-    /** Torneo al que esta atado (null = todavia no se creo). Cambia si el campeonato se rehace con otro codigo. */
+    // Bound tournament code; it changes when the championship is rebuilt with another code.
     private String codigo;
-    /** Lo que este programa leyo o guardo por ultima vez (null = no habia campeonato). */
+    // Tournament row as last read or saved by this program; null when there was none.
     private TorneoDAO.Cabecera conocido;
     private CampeonatoDAO.Huellas huellas = new CampeonatoDAO.Huellas();
 
-    /** El unico campeonato en curso (como antes de que hubiera varios). */
+    /**
+     * Creates a repository for the single active championship.
+     *
+     * @param conexion database connection
+     */
     public PostgresRepositorioCampeonato(ConexionDB conexion) {
         this(conexion, true, null);
     }
@@ -47,17 +51,29 @@ public class PostgresRepositorioCampeonato implements RepositorioCampeonato {
         this.codigo = codigo;
     }
 
-    /** Atado al torneo en curso con ese codigo. */
+    /**
+     * Creates a repository bound to the active tournament with the given code.
+     *
+     * @param conexion database connection
+     * @param codigo   championship code
+     * @return the bound repository
+     */
     public static PostgresRepositorioCampeonato de(ConexionDB conexion, String codigo) {
         return new PostgresRepositorioCampeonato(conexion, false, codigo);
     }
 
-    /** Para un campeonato que todavia no existe: el primer guardado lo crea y desde ahi queda atado a el. */
+    /**
+     * Creates a repository for a championship that does not exist yet; the first save creates it and binds
+     * the repository to it.
+     *
+     * @param conexion database connection
+     * @return the unbound repository
+     */
     public static PostgresRepositorioCampeonato nuevo(ConexionDB conexion) {
         return new PostgresRepositorioCampeonato(conexion, false, null);
     }
 
-    /** La fila del torneo de este repositorio como esta ahora en la base (null si no hay). */
+    /** Reads the current row of this repository's tournament, or {@code null} if there is none. */
     private TorneoDAO.Cabecera enLaBase(Connection con) throws SQLException, PersistenciaException {
         if (!unico) {
             return codigo == null ? null : campeonatos.torneos().actual(con, codigo);
@@ -116,7 +132,7 @@ public class PostgresRepositorioCampeonato implements RepositorioCampeonato {
         CampeonatoDAO.Huellas[] nuevas = new CampeonatoDAO.Huellas[1];
         conocido = conexion.ejecutar(con -> {
             avanzar(con);
-            // El torneo en curso pasa entero al historial (mismos ids) en lugar de la copia que hizo el historial.
+            // The active tournament moves to the history with its ids, replacing the copy made by the history.
             campeonatos.torneos().eliminarArchivado(con, conocido.codigo());
             campeonatos.torneos().archivar(con, conocido.id());
             int id = campeonatos.torneos().insertar(con, nuevo, TorneoDAO.ACTUAL);
@@ -128,8 +144,9 @@ public class PostgresRepositorioCampeonato implements RepositorioCampeonato {
     }
 
     /**
-     * Termina este campeonato: pasa entero al historial (mismos ids, notas y votos) en lugar de la copia que
-     * hubiera, y deja de estar en curso. Los demas campeonatos no se tocan.
+     * {@inheritDoc}
+     * The tournament row itself moves to the history, keeping its ids, ratings and votes and replacing any
+     * existing copy; other championships are not touched.
      */
     @Override
     public void archivarEn(RepositorioHistorial historial, Campeonato c) throws PersistenciaException {
@@ -153,13 +170,14 @@ public class PostgresRepositorioCampeonato implements RepositorioCampeonato {
     }
 
     /**
-     * Un campeonato con otro codigo (otro formato, o un respaldo abierto) ocupa el lugar del de este repositorio,
-     * que se descarta; sus noticias pasan al nuevo. Las copias del historial y los demas campeonatos no se tocan.
+     * Replaces this repository's tournament with a championship that has another code (a new format or an
+     * opened backup), moving its news to the new row.
      */
     private int reemplazarActual(Connection con, Campeonato c) throws SQLException, PersistenciaException {
         if (conocido == null) {
             if (enLaBase(con) != null) {
-                throw conflicto(); // otro programa ya lo creo
+                // Another program created it in the meantime.
+                throw conflicto();
             }
             return campeonatos.torneos().insertar(con, c, TorneoDAO.ACTUAL);
         }

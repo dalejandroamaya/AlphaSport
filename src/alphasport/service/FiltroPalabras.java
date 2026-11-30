@@ -7,28 +7,34 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Filtro anti-obscenidades de los comentarios: cada palabra de la lista negra se
- * reemplaza por «***» antes de guardar el comentario. Reconoce mayusculas, tildes,
- * letras estiradas («idiotaaa»), plurales y cambios simples de letras por numeros o
- * simbolos («1d10t4», «put@»). La misma lista y la misma regla estan en web/js/service/noticias.js.
+ * Profanity filter for comments: each blacklisted word is replaced with {@link #REEMPLAZO} before the comment is
+ * stored. It recognizes upper case, accents, stretched letters ({@code idiotaaa}), plurals and simple swaps of
+ * letters for digits or symbols ({@code 1d10t4}, {@code put@}). The same list and rule live in
+ * {@code web/js/service/noticias.js}.
  */
 public final class FiltroPalabras {
 
+    /** Text that replaces each forbidden word. */
     public static final String REEMPLAZO = "***";
 
-    /** Lista negra (en minusculas y sin tildes). Para agregar una palabra basta con escribirla aqui y en noticias.js. */
+    /** Blacklist in lower case without accents; a new word must also be added to {@code noticias.js}. */
     static final List<String> PROHIBIDAS = List.of(
             "idiota", "imbecil", "estupido", "estupida", "pendejo", "pendeja", "marica", "maricon", "malparido", "malparida",
             "hijueputa", "hijodeputa", "gonorrea", "puta", "puto", "mierda", "verga", "careverga", "cabron", "cabrona",
             "huevon", "guevon", "perra", "zorra", "tarado", "tarada", "mamon", "malnacido", "pirobo", "culo", "hp", "hdp");
 
-    // Una «palabra»: letras, numeros y los simbolos que se usan para disfrazar letras.
+    // A word: letters, digits and the symbols used to disguise letters.
     private static final Pattern PALABRA = Pattern.compile("[\\p{L}\\p{N}@$]+");
 
     private FiltroPalabras() {
     }
 
-    /** Devuelve el texto con cada palabra prohibida cambiada por «***». */
+    /**
+     * Replaces each forbidden word with {@link #REEMPLAZO}.
+     *
+     * @param texto text to clean
+     * @return the cleaned text, or {@code ""} for {@code null}
+     */
     public static String sanear(String texto) {
         if (texto == null || texto.isEmpty()) {
             return texto == null ? "" : texto;
@@ -42,16 +48,18 @@ public final class FiltroPalabras {
         return salida.toString();
     }
 
-    /** true si el texto tiene al menos una palabra prohibida. */
+    /**
+     * Tells whether the text contains at least one forbidden word.
+     *
+     * @param texto text to check
+     * @return {@code true} if a word would be replaced
+     */
     public static boolean contieneProhibidas(String texto) {
         return !sanear(texto).equals(texto == null ? "" : texto);
     }
 
-    /**
-     * Un patron por palabra: cada letra puede repetirse pero no faltar («p+e+r+r+a+» reconoce
-     * «perraaa» y nunca «pera»). Se acepta el plural y, en las palabras largas, cualquier final
-     * («malparidos», «hijueputas»).
-     */
+    // One pattern per word: each letter may repeat but not be missing (p+e+r+r+a+ matches "perraaa", never "pera");
+    // plurals are accepted and long words accept any ending ("malparidos", "hijueputas").
     private static final List<Pattern> PATRONES = PROHIBIDAS.stream().map(raiz -> {
         StringBuilder r = new StringBuilder("^");
         for (char c : raiz.toCharArray()) {
@@ -61,12 +69,24 @@ public final class FiltroPalabras {
         return Pattern.compile(r.toString());
     }).toList();
 
+    /**
+     * Tells whether a single word is forbidden after normalizing it.
+     *
+     * @param palabra word to check
+     * @return {@code true} if it matches a blacklisted word
+     */
     static boolean esProhibida(String palabra) {
         String p = normalizar(palabra);
         return PATRONES.stream().anyMatch(patron -> patron.matcher(p).matches());
     }
 
-    /** Minusculas, sin tildes y con los numeros/simbolos leidos como letras («1d10t4» -> «idiota»). */
+    /**
+     * Lower-cases a word, removes accents and reads digits and symbols as letters ({@code 1d10t4} becomes
+     * {@code idiota}).
+     *
+     * @param palabra word to normalize
+     * @return the normalized word
+     */
     static String normalizar(String palabra) {
         String sinTildes = Normalizer.normalize(palabra.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
         StringBuilder sb = new StringBuilder();

@@ -4,20 +4,25 @@ import alphasport.persistence.PersistenciaException;
 import alphasport.service.ReglaNegocioException;
 
 /**
- * Mensajes de error para el usuario. Los de las reglas del campeonato y los de la base de datos ya están escritos
- * para él (dicen qué pasó y qué hacer). Cualquier otro es un fallo del programa: su detalle técnico se queda en la
- * consola y al usuario se le explica qué pasó con palabras sencillas.
+ * Error messages for the user. Messages of business rules and of the database are already written for the user
+ * and say what happened and what to do; any other error is a program fault, whose technical detail stays in the
+ * console while the user gets a plain explanation.
  */
 public final class MensajeUsuario {
 
-    /** Lo que ve el usuario cuando falla algo que no es una regla ni la base de datos. */
+    /** Message shown when something fails that is neither a rule nor the database. */
     public static final String INESPERADO = "No se pudo completar la acción por un problema del programa. "
             + "Intente de nuevo; si vuelve a pasar, avise al administrador del sistema.";
 
     private MensajeUsuario() {
     }
 
-    /** Texto para mostrar: el de la regla o la base de datos, o el genérico si es un fallo del programa. */
+    /**
+     * Chooses the text to show for an error.
+     *
+     * @param e error to describe
+     * @return the rule or database message, or {@link #INESPERADO} for a program fault
+     */
     public static String de(Throwable e) {
         if ((e instanceof ReglaNegocioException || e instanceof PersistenciaException) && e.getMessage() != null && !e.getMessage().isBlank()) {
             return e.getMessage();

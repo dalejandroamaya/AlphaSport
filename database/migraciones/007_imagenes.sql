@@ -1,11 +1,11 @@
 -- =====================================================================
---  Migracion 007 · imagenes en la base
---  Las fotos de los jugadores, los escudos y las fotos de las noticias
---  pasan de la carpeta datos/imagenes de cada computador a la tabla
---  imagenes: asi las ven todos los que usan la misma base (por ejemplo
---  una base en internet como Neon). El programa sube solo las imagenes
---  que ya estaban en datos/imagenes la primera vez que se abre.
---  Va despues de la 006. En una transaccion y se puede repetir.
+--  Migration 007 · images in the database
+--  Player photos, team crests and news photos move from the
+--  datos/imagenes folder of each computer to the imagenes table,
+--  so everyone using the same database sees them (for example
+--  a cloud database such as Neon). The program uploads the images
+--  already in datos/imagenes the first time it opens.
+--  Runs after 006. In a transaction and can be repeated.
 -- =====================================================================
 BEGIN;
 
@@ -16,7 +16,7 @@ BEGIN
     END IF;
 END $$;
 
--- nombre: el mismo que guardan jugadores.foto, equipos.escudo y noticias.imagen_ruta (jugador-…, escudo-…, noticia-…).
+-- nombre: the same name stored in jugadores.foto, equipos.escudo and noticias.imagen_ruta (jugador-…, escudo-…, noticia-…).
 CREATE TABLE IF NOT EXISTS imagenes (
     nombre  VARCHAR(80) PRIMARY KEY,
     datos   BYTEA       NOT NULL,

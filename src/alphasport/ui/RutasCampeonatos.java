@@ -8,15 +8,20 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Rutas de la lista de campeonatos (no de uno en particular): ver los que estan en curso, elegir uno, crear uno
- * nuevo, terminarlo, tomar uno sin organizador y el historial. Los permisos de dueno los revisa
- * {@link GestorCampeonatos}.
+ * Routes of the championship list rather than of one championship: list the active ones, choose one, create,
+ * finish or take one without organizer, and the history. Ownership is checked by {@link GestorCampeonatos}.
  */
 final class RutasCampeonatos implements ModuloRutas {
 
     private final GestorCampeonatos gestor;
     private final Presentador presentador;
 
+    /**
+     * Creates the module.
+     *
+     * @param gestor      championship manager
+     * @param presentador turns results into JSON
+     */
     RutasCampeonatos(GestorCampeonatos gestor, Presentador presentador) {
         this.gestor = gestor;
         this.presentador = presentador;
@@ -32,15 +37,17 @@ final class RutasCampeonatos implements ModuloRutas {
         Permiso gestionar = Permiso.GESTIONAR_CAMPEONATO;
         acciones.con(Permiso.VER, "campeonato/elegir", p -> {
             String codigo = p.texto("codigo");
-            gestor.paraLeer(codigo, p.api().getUsuarioActual()); // PERMISO si es de otro organizador
+            // Fails with PERMISO if it belongs to another organizer.
+            gestor.paraLeer(codigo, p.api().getUsuarioActual());
             p.api().elegir(codigo);
             return p.listo(null);
         }).con(gestionar, "nuevo", p -> {
-            // Con «mismos equipos» se copian los del campeonato elegido (que tiene que ser suyo).
+            // With "same teams", the teams of the chosen championship are copied; it must be the user's own.
             GestorCampeonatos.Creado creado = gestor.crear(p.api().getUsuarioActual(), p.texto("nombre"), TipoFormato.valueOf(p.texto("formato")),
                     RutasCampeonato.configuracion(p.objeto("config")), p.si("mismosEquipos") ? p.api().codigoElegido() : null);
             p.api().elegir(creado.servicio().getCampeonato().getCodigo());
-            return p.listo(creado.movimientos().isEmpty() ? null : creado.movimientos()); // ascensos y descensos aplicados, si hubo
+            // The message lists the promotions and relegations applied, if any.
+            return p.listo(creado.movimientos().isEmpty() ? null : creado.movimientos());
         }).con(gestionar, "campeonato/terminar", p -> {
             String codigo = p.tiene("codigo") ? p.texto("codigo") : p.api().codigoElegido();
             gestor.terminar(codigo, p.api().getUsuarioActual());

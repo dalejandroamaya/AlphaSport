@@ -20,9 +20,9 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /**
- * Detalle de partido: cabecera con el marcador y pestañas «Resumen»,
- * «Calificaciones» [REQ-07], «Cara a cara», «Racha» y «Alineaciones». Dibuja el JSON que
- * entrega ApiControlador.consultar("partido/{id}"); no calcula nada.
+ * Match detail: a header with the score and the tabs «Resumen», «Calificaciones» [REQ-07]
+ * ({@link VistaCalificaciones}), «Cara a cara», «Racha» and «Alineaciones» ({@link VistaAlineaciones}). It draws
+ * the JSON of {@code ApiControlador.consultar("partido/{id}")} and computes nothing.
  */
 final class VistaDetallePartido {
 
@@ -30,18 +30,35 @@ final class VistaDetallePartido {
     }
 
     /**
-     * Lo que el administrador puede tocar en el partido para cambiar o eliminar fotos (sin botones
-     * extra): la foto de un jugador en la alineación y el escudo de cada equipo en la cabecera.
+     * What the organizer can click in the match to change or delete photos, without extra buttons: a player's
+     * photo in the line-up and each team's crest in the header.
      */
     interface Edicion {
+        /**
+         * Edits a player's photo.
+         *
+         * @param ancla    clicked node
+         * @param idEquipo team id
+         * @param jugador  player as JSON
+         */
         void foto(Node ancla, int idEquipo, Map<String, Object> jugador);
 
+        /**
+         * Edits a team's crest.
+         *
+         * @param ancla    clicked node
+         * @param idEquipo team id
+         */
         void escudo(Node ancla, int idEquipo);
     }
 
     /**
-     * @param edicion       null = las fotos y escudos solo se ven (visitante)
-     * @param irAVotaciones lleva al visitante a la sección «Votaciones»; null = no se ofrece (administrador)
+     * Builds the match detail.
+     *
+     * @param detalle       match detail as JSON
+     * @param edicion       photo editing, or {@code null} when photos and crests are view-only (fan)
+     * @param irAVotaciones takes the fan to «Votaciones», or {@code null} to not offer it (organizer)
+     * @return the detail node
      */
     static Node construir(Map<String, Object> detalle, Edicion edicion, Runnable irAVotaciones) {
         Map<String, Object> p = m(detalle, "partido");
@@ -55,8 +72,6 @@ final class VistaDetallePartido {
         pestanas.getStyleClass().add("detalle-pestanas");
         return new VBox(18, cabecera(p, edicion), pestanas);
     }
-
-    /* ---------------------------------------------------------------- cabecera */
 
     private static Node cabecera(Map<String, Object> p, Edicion edicion) {
         Label local = etiqueta(s(p, "localNombre"), "detalle-equipo");
@@ -94,12 +109,12 @@ final class VistaDetallePartido {
         return caja;
     }
 
-    /** Mapa {id, nombre, escudo} para dibujar el escudo de un equipo del partido. */
+    /** Builds the {@code {id, nombre, escudo}} map used to draw a team's crest. */
     private static Map<String, Object> mapa(Map<String, Object> p, String id, String nombre) {
         return Datos.mapa("id", n(p, id), "nombre", s(p, nombre), "escudo", Fotos.escudoDe(n(p, id)));
     }
 
-    /** El escudo de la cabecera; el administrador lo toca para cambiarlo o eliminarlo. */
+    /** Builds the header crest; the organizer clicks it to change or delete it. */
     private static Node escudoCabecera(Map<String, Object> p, String id, String nombre, Edicion edicion) {
         javafx.scene.layout.StackPane escudo = Aplicacion.escudo(mapa(p, id, nombre), 46);
         if (edicion != null && n(p, id) > 0) {
@@ -108,11 +123,9 @@ final class VistaDetallePartido {
         return escudo;
     }
 
-    /* ---------------------------------------------------------------- resumen: estadisticas y eventos del partido */
-
     /**
-     * Estadisticas de ESTE partido: cifras por equipo y los goles, cambios y tarjetas
-     * minuto a minuto (antes estaban en la vista general de Estadisticas).
+     * Builds the statistics of this match: per-team figures and the goals, substitutions and cards minute by
+     * minute.
      */
     private static Node resumen(Map<String, Object> p) {
         VBox caja = new VBox(16);
@@ -139,7 +152,7 @@ final class VistaDetallePartido {
         HBox.setHgrow(cifras, Priority.ALWAYS);
         caja.getChildren().addAll(centroCifras, etiqueta("Minuto a minuto", "h3"));
 
-        // eventos ordenados por minuto (los que no tienen minuto van al final)
+        // Events by minute; those without a minute go last.
         List<Object[]> eventos = new java.util.ArrayList<>();
         for (Map<String, Object> g : goles) {
             Label autor = etiqueta("#" + n(g, "autorDorsal") + " " + s(g, "autorNombre") + (b(g, "enContra") ? " (en contra)" : ""), "jugador-texto");
@@ -170,7 +183,7 @@ final class VistaDetallePartido {
             return caja;
         }
         eventos.sort(java.util.Comparator.comparingInt(e -> (int) e[0] > 0 ? (int) e[0] : 999));
-        // Linea de tiempo: local a la izquierda, visitante a la derecha y el minuto en el eje central.
+        // Timeline: home on the left, away on the right and the minute on the central axis.
         javafx.scene.layout.GridPane linea = new javafx.scene.layout.GridPane();
         linea.setHgap(10);
         linea.setVgap(8);
@@ -201,7 +214,14 @@ final class VistaDetallePartido {
         return caja;
     }
 
-    /** Fila «2  Cambios  0» con una barra a cada lado, como en las transmisiones. */
+    /**
+     * Builds a «2  Cambios  0» row with a bar on each side, as in TV broadcasts.
+     *
+     * @param titulo    figure name
+     * @param izquierda home value
+     * @param derecha   away value
+     * @return the row
+     */
     static Node cifraDuelo(String titulo, long izquierda, long derecha) {
         long total = izquierda + derecha;
         Label l = etiqueta(String.valueOf(izquierda), "cifra-duelo");
@@ -232,8 +252,6 @@ final class VistaDetallePartido {
         lleno.setMinWidth(0);
         return sp;
     }
-
-    /* ---------------------------------------------------------------- cara a cara */
 
     private static Node caraACara(Map<String, Object> h, Map<String, Object> p) {
         List<Map<String, Object>> partidos = l(h, "partidos");
@@ -266,7 +284,7 @@ final class VistaDetallePartido {
         return v;
     }
 
-    /** Fila de un partido previo; si hay resultado (racha) se antepone el cuadro V/E/D. */
+    /** Builds a previous-match row, preceded by the V/E/D box when there is a result (form). */
     private static Node filaPartido(Map<String, Object> r, String resultado) {
         Label contexto = etiqueta(fechaCorta(s(r, "fecha")) + s(r, "competicion")
                 + (s(r, "ronda").isEmpty() ? "" : " · " + s(r, "ronda")), "sutil", "pequeno");
@@ -298,8 +316,6 @@ final class VistaDetallePartido {
                 ? fecha.substring(8, 10) + "/" + fecha.substring(5, 7) + "/" + fecha.substring(0, 4) + " · " : "";
     }
 
-    /* ---------------------------------------------------------------- racha */
-
     private static Node racha(Map<String, Object> r, Map<String, Object> p) {
         HBox columnas = new HBox(18, columnaRacha(s(p, "localNombre"), l(r, "local")),
                 columnaRacha(s(p, "visitanteNombre"), l(r, "visitante")));
@@ -326,7 +342,12 @@ final class VistaDetallePartido {
         return col;
     }
 
-    /** Cuadro de color: verde victoria, amarillo empate, rojo derrota (con la letra, para no depender del color). */
+    /**
+     * Builds a colored box: green win, yellow draw, red loss, with the letter so it does not rely on color.
+     *
+     * @param resultado {@code V}, {@code E} or {@code D}
+     * @return the box
+     */
     static Label cuadroForma(String resultado) {
         String letra = resultado.isEmpty() ? "?" : resultado.substring(0, 1);
         Label l = etiqueta(letra, "forma", "forma-" + letra);

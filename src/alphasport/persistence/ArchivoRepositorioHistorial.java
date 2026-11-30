@@ -10,12 +10,18 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * Guarda cada campeonato archivado completo en datos/historial/campeonato_codigo.dat.
+ * {@link RepositorioHistorial} that stores each archived championship whole in
+ * {@code datos/historial/campeonato_codigo.dat}.
  */
 public class ArchivoRepositorioHistorial implements RepositorioHistorial {
 
     private final Path carpeta;
 
+    /**
+     * Creates the repository.
+     *
+     * @param carpetaDatos data folder
+     */
     public ArchivoRepositorioHistorial(Path carpetaDatos) {
         this.carpeta = carpetaDatos.resolve("historial");
     }

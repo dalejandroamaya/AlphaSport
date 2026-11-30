@@ -8,14 +8,16 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 /**
- * Hash de claves con PBKDF2-HMAC-SHA256 (viene con Java, sin librerias). El texto guardado es
- * {@code pbkdf2_sha256$iteraciones$sal$hash} (sal y hash en Base64): lleva sus propias iteraciones, asi que
- * se pueden subir mas adelante sin invalidar las claves ya guardadas. Cabe en usuarios.password_hash.
+ * {@link VerificadorClaves} based on PBKDF2-HMAC-SHA256, which ships with Java. The stored text is
+ * {@code pbkdf2_sha256$iterations$salt$hash} with salt and hash in Base64; since it carries its own iteration
+ * count, the count can be raised later without invalidating stored passwords. It fits in
+ * {@code usuarios.password_hash}.
  */
 public final class ClavesPbkdf2 implements VerificadorClaves {
 
+    /** Algorithm prefix of the stored text. */
     public static final String PREFIJO = "pbkdf2_sha256";
-    /** Iteraciones recomendadas por OWASP (2023) para PBKDF2-HMAC-SHA256. */
+    /** Iterations recommended by OWASP (2023) for PBKDF2-HMAC-SHA256. */
     public static final int ITERACIONES = 600_000;
     private static final int BYTES_SAL = 16;
     private static final int BITS_HASH = 256;
@@ -23,11 +25,16 @@ public final class ClavesPbkdf2 implements VerificadorClaves {
     private final int iteraciones;
     private final SecureRandom azar = new SecureRandom();
 
+    /** Creates the hasher with the recommended {@link #ITERACIONES}. */
     public ClavesPbkdf2() {
         this(ITERACIONES);
     }
 
-    /** Menos iteraciones solo para pruebas rapidas. */
+    /**
+     * Creates the hasher with another iteration count; fewer iterations are meant only for fast tests.
+     *
+     * @param iteraciones iterations for new hashes
+     */
     public ClavesPbkdf2(int iteraciones) {
         this.iteraciones = iteraciones;
     }
@@ -56,7 +63,7 @@ public final class ClavesPbkdf2 implements VerificadorClaves {
             if (veces < 1 || sal.length == 0 || esperado.length == 0) {
                 return false;
             }
-            // Comparacion en tiempo constante: no revela cuantos bytes coinciden.
+            // Constant-time comparison: it does not reveal how many bytes match.
             return MessageDigest.isEqual(esperado, derivar(clave, sal, veces));
         } catch (IllegalArgumentException e) {
             return false;
@@ -74,7 +81,11 @@ public final class ClavesPbkdf2 implements VerificadorClaves {
         }
     }
 
-    /** Genera el hash de una clave para ponerlo en la tabla usuarios: {@code java ... ClavesPbkdf2 <clave>}. */
+    /**
+     * Prints the hash of a password, to put it in the {@code usuarios} table by hand.
+     *
+     * @param args the password as the only argument
+     */
     public static void main(String[] args) {
         if (args.length != 1) {
             System.out.println("Uso: java -cp bin alphasport.service.ClavesPbkdf2 <clave>");

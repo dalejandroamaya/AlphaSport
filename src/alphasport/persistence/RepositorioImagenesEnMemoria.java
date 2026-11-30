@@ -3,7 +3,7 @@ package alphasport.persistence;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Imagenes en memoria, para las pruebas. */
+/** In-memory {@link RepositorioImagenes} for the tests. */
 public class RepositorioImagenesEnMemoria implements RepositorioImagenes {
 
     private final Map<String, byte[]> imagenes = new HashMap<>();

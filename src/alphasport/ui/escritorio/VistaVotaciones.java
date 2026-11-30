@@ -32,28 +32,38 @@ import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
 /**
- * [REQ-07] Sección «Votaciones» del visitante: los partidos terminados con la votación abierta. En cada uno se
- * elige la nota (1 a 10) de los jugadores que se quiera y se envían todas juntas; un jugador ya calificado desde
- * este equipo muestra «Su voto». Cuando vence el tiempo el partido sale solo de la lista. No muestra notas, para
- * no influir en el voto: la nota final está en «Calificaciones», en el detalle del partido.
+ * [REQ-07] Fans' «Votaciones» section: finished matches with an open vote. In each one the fan picks a score
+ * (1 to 10) for any players and sends them together; a player already rated from this computer shows «Su voto».
+ * When time runs out the match leaves the list by itself. It shows no scores so as not to sway the vote; the final
+ * score is in {@link VistaCalificaciones}.
  */
 final class VistaVotaciones {
 
     private static final String SIN_NOTA = "–";
 
     private final Aplicacion app;
-    /** Notas elegidas que todavía no se envían (partido -> jugador -> nota): se conservan al redibujar. */
+    // Chosen but unsent scores (match -> player -> score), kept across redraws.
     private final Map<Integer, Map<Integer, Integer>> elegidas = new HashMap<>();
     private final Set<Integer> desplegados = new HashSet<>();
     private final Map<Integer, String> errores = new HashMap<>();
-    /** Etiquetas «quedan…» en pantalla y a qué hora cierra cada una. */
+    // «quedan…» labels on screen and when each one closes.
     private final Map<Label, Long> relojes = new LinkedHashMap<>();
     private boolean primeraVez = true;
 
+    /**
+     * Creates the section.
+     *
+     * @param app desktop application
+     */
     VistaVotaciones(Aplicacion app) {
         this.app = app;
     }
 
+    /**
+     * Draws the section with the open votes, keeping unsent choices.
+     *
+     * @return the section node
+     */
     Node dibujar() {
         relojes.clear();
         VBox caja = new VBox(14);
@@ -67,13 +77,14 @@ final class VistaVotaciones {
             return caja;
         }
         if (primeraVez && votaciones.size() == 1) {
-            desplegados.add(n(m(votaciones.get(0), "partido"), "id")); // con un solo partido no hace falta abrirlo
+            // With a single match there is no need to expand it.
+            desplegados.add(n(m(votaciones.get(0), "partido"), "id"));
         }
         primeraVez = false;
         for (Map<String, Object> v : votaciones) {
             caja.getChildren().add(tarjeta(m(v, "partido"), m(v, "calificaciones")));
         }
-        // Mientras la sección está en pantalla, el tiempo que queda avanza y los partidos vencidos salen de la lista.
+        // While the section is on screen, the time left ticks and expired matches leave the list.
         Timeline reloj = new Timeline(new KeyFrame(Duration.seconds(15), e -> actualizarTiempo()));
         reloj.setCycleCount(Animation.INDEFINITE);
         caja.sceneProperty().addListener((o, antes, escena) -> {
@@ -94,8 +105,6 @@ final class VistaVotaciones {
         }
         relojes.forEach((etiqueta, cierra) -> etiqueta.setText(TiempoVotacion.restante(cierra)));
     }
-
-    /* ---------------------------------------------------------------- un partido */
 
     private Node tarjeta(Map<String, Object> p, Map<String, Object> calificaciones) {
         int id = n(p, "id");
@@ -165,7 +174,7 @@ final class VistaVotaciones {
         return fila;
     }
 
-    /** La nota que se elige (1 a 10) o, si este equipo ya votó por el jugador, su voto. */
+    /** Builds the score picker (1 to 10) or, if this computer already voted for the player, its vote. */
     private Node control(Map<String, Object> p, Map<String, Object> j) {
         if (n(j, "miVoto") > 0) {
             Label ya = etiqueta("Su voto: " + n(j, "miVoto"), "chip", "chip-voto");
@@ -196,8 +205,6 @@ final class VistaVotaciones {
         });
         return combo;
     }
-
-    /* ---------------------------------------------------------------- enviar */
 
     private Node pie(Map<String, Object> p) {
         int id = n(p, "id");
@@ -237,7 +244,8 @@ final class VistaVotaciones {
             app.aviso(s(r, "mensaje"));
         } else {
             errores.put(idPartido, s(r, "error"));
-            app.aviso(s(r, "error")); // si la votación cerró, el partido ya no está en la lista para mostrarlo
+            // If the vote closed, the match is no longer listed to show it.
+            app.aviso(s(r, "error"));
         }
         app.refrescar();
     }

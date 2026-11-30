@@ -6,18 +6,13 @@ import alphasport.model.Partido;
 import alphasport.model.Tarjeta;
 
 /**
- * Lleva el control de las tarjetas por jugador y de las suspensiones.
- *
- * Una roja con N fechas deja al jugador fuera de los siguientes N partidos
- * de su equipo (en el orden del fixture). Una fecha se da por cumplida
- * cuando ese partido ya se jugo; los aplazados no cuentan hasta jugarse.
+ * Tracks the cards of each player and the resulting suspensions of a {@link Campeonato}. A red card with N
+ * matchdays keeps the player out of the next N matches of the team in fixture order; a matchday counts as served
+ * once that match is played, so postponed matches do not count until they are played.
  */
 public class Sanciones {
 
-    /**
-     * Una tarjeta junto con el partido donde se mostro y, si es roja, el
-     * estado de la suspension.
-     */
+    /** A card with the match where it was shown and, for a red card, the matchdays still to serve. */
     public static class Registro {
 
         private final Partido partido;
@@ -45,12 +40,19 @@ public class Sanciones {
 
     private final Campeonato campeonato;
 
+    /**
+     * Creates the tracker for a championship.
+     *
+     * @param campeonato championship whose cards are tracked
+     */
     public Sanciones(Campeonato campeonato) {
         this.campeonato = campeonato;
     }
 
     /**
-     * Todas las tarjetas de los partidos jugados, en orden del fixture.
+     * Lists every card of the played matches, in fixture order.
+     *
+     * @return the cards with their match and pending matchdays
      */
     public ArrayList<Registro> listar() {
         ArrayList<Registro> lista = new ArrayList<>();
@@ -65,9 +67,6 @@ public class Sanciones {
         return lista;
     }
 
-    /**
-     * Partidos que juega el equipo despues del partido indicado.
-     */
     private ArrayList<Partido> partidosSiguientes(Partido desde, int idEquipo) {
         ArrayList<Partido> siguientes = new ArrayList<>();
         for (Partido p : campeonato.getPartidos()) {
@@ -80,7 +79,11 @@ public class Sanciones {
     }
 
     /**
-     * Fechas que le faltan por cumplir a una roja.
+     * Counts the matchdays a red card still has to be served.
+     *
+     * @param partidoRoja match where the card was shown
+     * @param roja        red card
+     * @return the matchdays left
      */
     public int fechasPendientes(Partido partidoRoja, Tarjeta roja) {
         ArrayList<Partido> siguientes = partidosSiguientes(partidoRoja, roja.getIdEquipo());
@@ -94,7 +97,10 @@ public class Sanciones {
     }
 
     /**
-     * Rojas (de partidos anteriores) que dejan a algun jugador fuera de este partido.
+     * Lists the red cards from earlier matches that keep a player out of this match.
+     *
+     * @param objetivo match to check
+     * @return the red cards that apply
      */
     public ArrayList<Tarjeta> suspendidosEn(Partido objetivo) {
         ArrayList<Tarjeta> suspendidos = new ArrayList<>();
@@ -116,6 +122,13 @@ public class Sanciones {
         return suspendidos;
     }
 
+    /**
+     * Tells whether a player is suspended for a match.
+     *
+     * @param partido   match to check
+     * @param idJugador player identifier
+     * @return {@code true} if a red card keeps the player out
+     */
     public boolean estaSuspendido(Partido partido, int idJugador) {
         for (Tarjeta t : suspendidosEn(partido)) {
             if (t.getIdJugador() == idJugador) {
@@ -126,7 +139,10 @@ public class Sanciones {
     }
 
     /**
-     * Fechas que le faltan por cumplir a un jugador (suma de todas sus rojas).
+     * Counts the matchdays a player still has to serve, adding up all their red cards.
+     *
+     * @param idJugador player identifier
+     * @return the matchdays left
      */
     public int fechasPendientesDe(int idJugador) {
         int total = 0;
@@ -138,6 +154,13 @@ public class Sanciones {
         return total;
     }
 
+    /**
+     * Counts the yellow or red cards of a player in the played matches.
+     *
+     * @param idJugador player identifier
+     * @param rojas     {@code true} to count red cards, {@code false} for yellow ones
+     * @return the number of cards
+     */
     public int contar(int idJugador, boolean rojas) {
         int total = 0;
         for (Registro r : listar()) {

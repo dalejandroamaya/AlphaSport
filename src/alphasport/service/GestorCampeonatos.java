@@ -15,47 +15,72 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Los campeonatos en curso: cada uno tiene su propio {@link CampeonatoService} (con su
- * {@link ContextoCampeonato}, su version y su control de cambios), asi sus equipos, partidos, votos y noticias
- * nunca se mezclan con los de otro. Aqui viven las reglas de quien puede ver o cambiar cada uno:
+ * Manages the active championships. Each one has its own {@link CampeonatoService} with its
+ * {@link ContextoCampeonato}, version and change control, so teams, matches, votes and news never mix. It also
+ * holds the access rules:
  * <ul>
- * <li>Organizador: ve y gestiona solo los campeonatos que creo (o que tomo sin dueno).</li>
- * <li>Aficionado: ve todos los campeonatos en curso y no cambia ninguno.</li>
+ * <li>Organizer: sees and manages only the championships it created or took without owner.</li>
+ * <li>Fan: sees every active championship and changes none.</li>
  * </ul>
- * Con {@link #unico(CampeonatoService)} hay un solo campeonato, como antes de que hubiera varios (pruebas y la
- * version con archivos): ahi no hay duenos.
+ * {@link #unico(CampeonatoService)} creates a single-championship manager without owners (tests and the file
+ * storage).
  */
 public class GestorCampeonatos {
 
-    /** Crea el servicio de un campeonato sobre su repositorio (con el historial, el reloj y las fotos de la aplicacion). */
+    /** Creates the service of a championship on its repository, with the application's history, clock and photos. */
     @FunctionalInterface
     public interface FabricaServicio {
+
+        /**
+         * Creates the service.
+         *
+         * @param repositorio storage of the championship
+         * @return the championship service
+         */
         CampeonatoService crear(RepositorioCampeonato repositorio);
     }
 
     /**
-     * Lo que muestran las listas de campeonatos.
+     * Row shown in the championship lists.
      *
-     * @param propietario id del Organizador dueno (0 = sin dueno)
-     * @param estado      «Por iniciar», «En curso» o «Terminado»
-     * @param fase        en que va (jornada, fase o ronda), en palabras
+     * @param codigo          championship code
+     * @param nombre          championship name
+     * @param formato         competition format
+     * @param estado          {@code Por iniciar}, {@code En curso} or {@code Terminado}
+     * @param fase            current matchday, phase or round, in words
+     * @param propietario     user id of the owning organizer, or {@code 0} without owner
+     * @param organizador     name of the owner, or {@code null}
+     * @param equipos         number of active teams
+     * @param partidosJugados number of played matches
+     * @param partidos        total number of matches
      */
     public record Resumen(String codigo, String nombre, TipoFormato formato, String estado, String fase, int propietario,
             String organizador, int equipos, int partidosJugados, int partidos) {
     }
 
-    /** Un campeonato recien creado y el resumen de los ascensos y descensos que se le aplicaron ("" si no hubo). */
+    /**
+     * Newly created championship.
+     *
+     * @param servicio    service of the new championship
+     * @param movimientos summary of the promotions and relegations applied, or {@code ""} if none
+     */
     public record Creado(CampeonatoService servicio, String movimientos) {
     }
 
     private final RepositorioCampeonatos repositorios;
     private final RepositorioHistorial historial;
     private final FabricaServicio fabrica;
-    /** Modo de un solo campeonato (null con varios). */
+    // Single-championship mode; null when several are allowed.
     private final CampeonatoService unico;
-    /** Servicios ya abiertos, uno por campeonato en curso. */
     private final List<CampeonatoService> abiertos = new ArrayList<>();
 
+    /**
+     * Creates a manager for several active championships.
+     *
+     * @param repositorios storage of the active championships
+     * @param historial    storage of the archived championships
+     * @param fabrica      creates the service of each championship
+     */
     public GestorCampeonatos(RepositorioCampeonatos repositorios, RepositorioHistorial historial, FabricaServicio fabrica) {
         this.repositorios = repositorios;
         this.historial = historial;
@@ -70,20 +95,32 @@ public class GestorCampeonatos {
         this.unico = unico;
     }
 
-    /** Un solo campeonato, sin duenos (pruebas y version con archivos): se comporta como antes de que hubiera varios. */
+    /**
+     * Creates a manager with a single championship and no owners, used by the tests and the file storage.
+     *
+     * @param servicio service of the only championship
+     * @return the manager
+     */
     public static GestorCampeonatos unico(CampeonatoService servicio) {
         return new GestorCampeonatos(servicio);
     }
 
+    /**
+     * Tells whether this manager works with a single championship.
+     *
+     * @return {@code true} in single-championship mode
+     */
     public boolean esUnico() {
         return unico != null;
     }
 
-    /* ---------------------------------------------------------------- listas */
-
     /**
-     * Los campeonatos en curso que el usuario puede ver: el Aficionado, todos; el Organizador, solo los suyos.
-     * Se leen de nuevo cada vez: otro programa pudo crear o terminar alguno.
+     * Lists the active championships the user can see: all of them for a fan, only its own for an organizer.
+     * They are read again every time because another program may have created or finished one.
+     *
+     * @param u signed-in user
+     * @return the visible championships
+     * @throws ReglaNegocioException with code {@code LOGIN} without user, or {@code CONEXION} if the storage fails
      */
     public synchronized List<Resumen> activos(Usuario u) {
         exigirUsuario(u);
@@ -100,7 +137,13 @@ public class GestorCampeonatos {
         return lista;
     }
 
-    /** Solo para el Organizador: los campeonatos en curso que no tienen dueno y puede tomar. */
+    /**
+     * Lists the active championships without owner that an organizer can take; empty for other roles.
+     *
+     * @param u signed-in user
+     * @return the championships without owner
+     * @throws ReglaNegocioException with code {@code LOGIN} without user, or {@code CONEXION} if the storage fails
+     */
     public synchronized List<Resumen> sinOrganizador(Usuario u) {
         exigirUsuario(u);
         if (unico != null || !u.puede(Permiso.GESTIONAR_CAMPEONATO)) {
@@ -115,11 +158,14 @@ public class GestorCampeonatos {
         return lista;
     }
 
-    /* ---------------------------------------------------------------- un campeonato */
-
     /**
-     * El campeonato que el usuario puede ver, o error. CAMPEONATO si no esta en curso; PERMISO si es de otro
-     * organizador.
+     * Returns a championship the user can see.
+     *
+     * @param codigo championship code
+     * @param u      signed-in user
+     * @return the championship service
+     * @throws ReglaNegocioException with code {@code LOGIN} without user, {@code CAMPEONATO} if it is not active,
+     *                               or {@code PERMISO} if it belongs to another organizer
      */
     public synchronized CampeonatoService paraLeer(String codigo, Usuario u) {
         exigirUsuario(u);
@@ -130,7 +176,15 @@ public class GestorCampeonatos {
         return s;
     }
 
-    /** El campeonato que el usuario puede cambiar: solo su dueno, y solo si su rol gestiona campeonatos. */
+    /**
+     * Returns a championship the user can change: only its owner, and only with a role that manages championships.
+     *
+     * @param codigo championship code
+     * @param u      signed-in user
+     * @return the championship service
+     * @throws ReglaNegocioException with code {@code LOGIN} without user, {@code CAMPEONATO} if it is not active,
+     *                               or {@code PERMISO} if the role cannot manage or the user is not the owner
+     */
     public synchronized CampeonatoService paraGestionar(String codigo, Usuario u) {
         exigirUsuario(u);
         if (!u.puede(Permiso.GESTIONAR_CAMPEONATO)) {
@@ -146,8 +200,12 @@ public class GestorCampeonatos {
     }
 
     /**
-     * El campeonato a usar cuando la peticion no dice cual: si el usuario solo puede ver uno, ese; si no, ninguno
-     * (hay que elegir). Nunca se elige «el primero» entre varios.
+     * Returns the championship to use when a request does not name one: the only one the user can see, if
+     * exactly one exists. It never picks the first of several.
+     *
+     * @param u signed-in user, or {@code null}
+     * @return the championship, or empty if the user must choose
+     * @throws ReglaNegocioException with code {@code CONEXION} if the storage fails
      */
     public synchronized Optional<CampeonatoService> porDefecto(Usuario u) {
         if (u == null) {
@@ -160,11 +218,20 @@ public class GestorCampeonatos {
         return visibles.size() == 1 ? abierto(visibles.get(0).codigo()) : Optional.empty();
     }
 
-    /* ---------------------------------------------------------------- cambios */
-
     /**
-     * Crea un campeonato del Organizador. Con {@code origen} (codigo de otro de sus campeonatos) copia sus equipos
-     * y aplica los ascensos y descensos si corresponde. Con un solo campeonato, reemplaza al que estaba, como antes.
+     * Creates a championship owned by the organizer. With {@code origen}, the teams of that championship are
+     * copied and promotions and relegations applied when they apply. In single-championship mode it replaces
+     * the current one.
+     *
+     * @param u             signed-in organizer
+     * @param nombre        championship name
+     * @param formato       competition format
+     * @param configuracion tournament rules
+     * @param origen        code of another championship of the organizer to copy teams from, or {@code null}
+     * @return the new championship and the movements applied
+     * @throws ReglaNegocioException with code {@code LOGIN} without user, {@code PERMISO} if the role cannot create
+     *                               or does not own {@code origen}, or with the first invalid rule
+     * @throws PersistenciaException if the new championship cannot be saved
      */
     public synchronized Creado crear(Usuario u, String nombre, TipoFormato formato, ConfiguracionTorneo configuracion, String origen)
             throws PersistenciaException {
@@ -184,8 +251,15 @@ public class GestorCampeonatos {
     }
 
     /**
-     * Abre un respaldo (.dat) como un campeonato mas del Organizador. Si ese campeonato ya esta en curso, entra
-     * como otro (con otro codigo): nunca reemplaza a uno que ya existe. Con un solo campeonato, lo reemplaza como antes.
+     * Opens a {@code .dat} backup as one more championship of the organizer, who becomes its owner. If that
+     * championship is already active, the backup enters with a new code and never replaces it. In
+     * single-championship mode it replaces the current one.
+     *
+     * @param u     signed-in organizer
+     * @param datos backup bytes
+     * @return the service of the opened championship
+     * @throws ReglaNegocioException with code {@code LOGIN} without user or {@code PERMISO} if the role cannot manage
+     * @throws PersistenciaException if the backup is invalid or cannot be saved
      */
     public synchronized CampeonatoService abrirRespaldo(Usuario u, byte[] datos) throws PersistenciaException {
         exigirUsuario(u);
@@ -198,23 +272,42 @@ public class GestorCampeonatos {
         }
         Campeonato abierto = alphasport.persistence.Serializacion.desdeBytes(datos);
         if (leerActivos().stream().anyMatch(a -> a.codigo().equals(abierto.getCodigo()))) {
-            abierto.setCodigo(null); // ya esta en curso: este entra como otro campeonato
+            // Already active: the backup enters as another championship.
+            abierto.setCodigo(null);
         }
         CampeonatoService nuevo = fabrica.crear(repositorios.nuevo());
-        nuevo.contexto().asignarPropietario(u.getId()); // el respaldo de otro organizador queda de quien lo abre
+        // A backup from another organizer belongs to whoever opens it.
+        nuevo.contexto().asignarPropietario(u.getId());
         nuevo.contexto().reemplazarPor(abierto);
         abiertos.add(nuevo);
         return nuevo;
     }
 
-    /** Termina un campeonato del Organizador: pasa al historial y deja de estar en curso. Los demas no se tocan. */
+    /**
+     * Finishes a championship of the organizer: it moves to the history and stops being active; the others are
+     * not touched.
+     *
+     * @param codigo championship code
+     * @param u      signed-in organizer
+     * @throws ReglaNegocioException if the user may not manage it, it is not active or it has no played matches
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public synchronized void terminar(String codigo, Usuario u) throws PersistenciaException {
         CampeonatoService s = paraGestionar(codigo, u);
         s.terminar();
         olvidarVacios();
     }
 
-    /** Un Organizador toma un campeonato en curso que no tiene dueno. */
+    /**
+     * Assigns an active championship without owner to the organizer.
+     *
+     * @param codigo championship code
+     * @param u      signed-in organizer with an account
+     * @return the service of the taken championship
+     * @throws ReglaNegocioException with code {@code PERMISO} if the user is not an organizer with an account or the
+     *                               championship already has an owner, or {@code CAMPEONATO} if it is not active
+     * @throws PersistenciaException if the storage rejects the change
+     */
     public synchronized CampeonatoService tomar(String codigo, Usuario u) throws PersistenciaException {
         exigirUsuario(u);
         if (unico != null || !u.puede(Permiso.GESTIONAR_CAMPEONATO) || u.getId() <= 0) {
@@ -225,27 +318,40 @@ public class GestorCampeonatos {
             throw new ReglaNegocioException("PERMISO", "Ese campeonato ya tiene organizador.");
         }
         s.contexto().asignarPropietario(u.getId());
-        s.sincronizar(); // la fila cambio de version al tomarla
+        // Taking it changed the row version.
+        s.sincronizar();
         return s;
     }
 
-    /** Despues de una accion: suelta los servicios cuyo campeonato ya no esta en curso (se elimino o se termino). */
+    /** Releases the services whose championship is no longer active (deleted or finished). */
     public synchronized void olvidarVacios() {
         if (unico == null) {
             abiertos.removeIf(s -> !s.hayCampeonato());
         }
     }
 
-    /* ---------------------------------------------------------------- historial */
-
-    /** Campeonatos archivados que ve el usuario: el Organizador, solo los suyos; el Aficionado, todos. */
+    /**
+     * Lists the archived championships the user can see: only its own for an organizer, all of them for a fan.
+     *
+     * @param u signed-in user
+     * @return the visible archived championships
+     * @throws ReglaNegocioException with code {@code LOGIN} without user, or {@code CONEXION} if the storage fails
+     */
     public List<Campeonato> historial(Usuario u) {
         exigirUsuario(u);
         List<Campeonato> todos = unico != null ? unico.historial().listar() : listarHistorial();
         return todos.stream().filter(c -> puedeVer(u, c.getPropietario())).toList();
     }
 
-    /** Elimina del historial un campeonato archivado del Organizador. */
+    /**
+     * Deletes an archived championship of the organizer from the history.
+     *
+     * @param codigo championship code
+     * @param u      signed-in organizer
+     * @throws ReglaNegocioException with code {@code LOGIN} without user, {@code PERMISO} if the role cannot manage
+     *                               or the championship belongs to another organizer, or if it is not in the history
+     * @throws PersistenciaException if the storage rejects the deletion
+     */
     public void eliminarDelHistorial(String codigo, Usuario u) throws PersistenciaException {
         exigirUsuario(u);
         if (!u.puede(Permiso.GESTIONAR_CAMPEONATO)) {
@@ -265,9 +371,7 @@ public class GestorCampeonatos {
         }
     }
 
-    /* ---------------------------------------------------------------- reglas y apoyo */
-
-    /** El Aficionado ve todo; el Organizador, lo suyo. Con un solo campeonato no hay duenos. */
+    /** A fan sees everything and an organizer only its own; single-championship mode has no owners. */
     private boolean puedeVer(Usuario u, int propietario) {
         return unico != null || u.getRol() != Rol.ORGANIZADOR || esDueno(u, propietario);
     }
@@ -282,7 +386,7 @@ public class GestorCampeonatos {
         }
     }
 
-    /** El servicio del campeonato en curso con ese codigo; CAMPEONATO si no esta. */
+    /** Finds the service of the active championship with that code, or fails with code {@code CAMPEONATO}. */
     private CampeonatoService buscar(String codigo) {
         if (unico != null) {
             unico.sincronizar();
@@ -301,7 +405,7 @@ public class GestorCampeonatos {
         return new ReglaNegocioException("CAMPEONATO", "Ese campeonato ya no está en curso. Elija otro.");
     }
 
-    /** El servicio abierto de ese campeonato, al dia con la base; lo abre si hace falta. Vacio si no esta en curso. */
+    /** Returns the open service of that championship synchronized with the storage, opening it if needed. */
     private Optional<CampeonatoService> abierto(String codigo) {
         for (CampeonatoService s : abiertos) {
             if (s.hayCampeonato() && s.getCampeonato().getCodigo().equals(codigo)) {

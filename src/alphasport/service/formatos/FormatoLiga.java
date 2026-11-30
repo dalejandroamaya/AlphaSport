@@ -8,12 +8,9 @@ import alphasport.model.Fase;
 import java.util.ArrayList;
 
 /**
- * Todos contra todos a una o dos vueltas. El campeon es el primero de la tabla.
- *
- * Con divisiones (Liga A, Liga B, Liga C...) cada division es una liga aparte: la
- * fase es de grupos (un grupo por division) y el campeon es el primero de la Liga A.
- * Entre temporadas suben y bajan equipos (ver CampeonatoService.siguienteTemporada).
- * Una liga nunca tiene llaves.
+ * League format: round robin over one or two legs, and the champion tops the table. With divisions (Liga A,
+ * Liga B...) each division is a separate league built as a group phase, and the champion tops Liga A; teams move
+ * between divisions across seasons ({@code CampeonatoService.siguienteTemporada}). A league never has brackets.
  */
 public class FormatoLiga extends FormatoCampeonato {
 
@@ -39,7 +36,7 @@ public class FormatoLiga extends FormatoCampeonato {
         if (!campeonato.tieneDivisiones()) {
             return motor.crearFaseLiga(nombre, motor.sembrar(campeonato.getEquiposActivos()), idaYVuelta);
         }
-        // Una division = un grupo. Se reutiliza la fase de grupos del motor (fixture y tablas por grupo).
+        // One division is one group, reusing the engine's group phase for fixtures and tables.
         ArrayList<ArrayList<Integer>> divisiones = new ArrayList<>();
         for (int d = 0; d < campeonato.getConfiguracion().getDivisiones(); d++) {
             ArrayList<Equipo> equipos = campeonato.equiposDeDivision(d);
@@ -52,7 +49,8 @@ public class FormatoLiga extends FormatoCampeonato {
 
     @Override
     public Fase crearSiguienteFase(Campeonato campeonato, MotorCampeonato motor, int indiceFaseTerminada) {
-        return null; // el ganador de la fase (primero de la Liga A si hay divisiones) es el campeon
+        // The phase winner, the leader of Liga A with divisions, is the champion.
+        return null;
     }
 
     @Override

@@ -1,9 +1,9 @@
 -- =====================================================================
---  Migracion 008 · correos de hasta 254 caracteres
---  El registro acepta correos de hasta 254 caracteres (el maximo de un
---  correo); la columna email tenia 120. Solo la ensancha: no cambia ni
---  borra ningun dato. El programa la exige (version 8 del esquema).
---  Va despues de la 007. En una transaccion y se puede repetir.
+--  Migration 008 · emails up to 254 characters
+--  Sign-up accepts emails up to 254 characters (the maximum for an
+--  email); the email column had 120. It only widens the column and does not
+--  change or delete any data. The program requires it (schema version 8).
+--  Runs after 007. In a transaction and can be repeated.
 -- =====================================================================
 BEGIN;
 

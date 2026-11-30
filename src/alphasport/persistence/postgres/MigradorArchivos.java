@@ -11,14 +11,20 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Pasa a PostgreSQL lo que habia en la carpeta datos/ (campeonato.dat, historial/ y noticias.dat). No borra los
- * archivos ni reemplaza lo que ya este en la base de datos: lo que existe se salta.
+ * Command-line tool that copies the file storage in {@code datos/} ({@code campeonato.dat},
+ * {@code historial/} and {@code noticias.dat}) into PostgreSQL. It never deletes the files and skips anything
+ * the database already contains.
  */
 public final class MigradorArchivos {
 
     private MigradorArchivos() {
     }
 
+    /**
+     * Runs the migration and prints one line per item; exits with status {@code 1} on a database error.
+     *
+     * @param args optional data folder; {@code datos} by default
+     */
     public static void main(String[] args) {
         Path carpeta = Path.of(args.length > 0 ? args[0] : "datos");
         try (ConexionDB conexion = new ConexionDB(ConexionDB.leerConfiguracion(ConexionDB.ARCHIVO))) {
@@ -31,7 +37,14 @@ public final class MigradorArchivos {
         }
     }
 
-    /** @return que se paso y que se salto, una linea por cada cosa */
+    /**
+     * Copies the championship, the history and the news from the folder into the database.
+     *
+     * @param conexion database connection
+     * @param carpeta  folder with the old data files
+     * @return one line per item describing what was copied or skipped
+     * @throws PersistenciaException if a file cannot be read or the database rejects a write
+     */
     public static List<String> migrar(ConexionDB conexion, Path carpeta) throws PersistenciaException {
         return List.of(campeonato(conexion, carpeta), historial(conexion, carpeta), noticias(conexion, carpeta));
     }
@@ -46,7 +59,8 @@ public final class MigradorArchivos {
         if (yaEsta) {
             return "Campeonato: «" + c.getNombreCampeonato() + "» ya está en la base de datos; no se cambió.";
         }
-        PostgresRepositorioCampeonato.nuevo(conexion).guardar(c); // uno mas en curso, sin dueno: un Organizador lo puede tomar
+        // Stored as one more active championship without an owner, so an organizer can take it.
+        PostgresRepositorioCampeonato.nuevo(conexion).guardar(c);
         return "Campeonato: «" + c.getNombreCampeonato() + "» (" + c.getEquipos().size() + " equipos, " + c.getPartidos().size() + " partidos).";
     }
 

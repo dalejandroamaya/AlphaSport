@@ -3,15 +3,20 @@ package alphasport.service;
 import java.util.function.BiConsumer;
 
 /**
- * MODO DEMOSTRACION: no envia correos. Escribe el codigo en la consola del servidor y, si el escritorio
- * registro un aviso, se lo pasa para mostrarlo en un dialogo. Sirve para probar la verificacion sin una
- * libreria ni una cuenta de correo.
+ * Demo {@link EnviadorCorreo} that sends no email: it prints the code on the server console and, if the desktop
+ * registered a listener, passes it on to be shown in a dialog. It allows testing the verification without a
+ * mail library or account.
  */
 public class EnviadorCorreoDemostracion implements EnviadorCorreo {
 
-    /** Lo pone el escritorio para mostrar el codigo en un dialogo (correo, codigo). La web no lo usa. */
+    // Set by the desktop to show the code in a dialog; the web does not use it.
     private static volatile BiConsumer<String, String> avisoEscritorio;
 
+    /**
+     * Registers the desktop listener that shows each code.
+     *
+     * @param aviso receives the email and the code
+     */
     public static void alEnviar(BiConsumer<String, String> aviso) {
         avisoEscritorio = aviso;
     }

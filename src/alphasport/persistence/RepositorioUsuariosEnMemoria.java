@@ -7,24 +7,33 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Cuentas en memoria, para las pruebas: se pierden al cerrar el programa. */
+/** In-memory {@link RepositorioUsuarios} for the tests; accounts are lost when the program exits. */
 public class RepositorioUsuariosEnMemoria implements RepositorioUsuarios {
 
     private final Map<String, CuentaUsuario> cuentas = new LinkedHashMap<>();
     private final Map<String, Verificacion> verificaciones = new LinkedHashMap<>();
-    /** Id que recibe la siguiente cuenta (como el SERIAL de la tabla usuarios). */
+    // Id of the next account, like the SERIAL of the usuarios table.
     private int siguienteId = 1;
 
+    /** Creates an empty repository. */
     public RepositorioUsuariosEnMemoria() {
     }
 
+    /**
+     * Creates a repository with the given accounts.
+     *
+     * @param cuentas initial accounts
+     */
     public RepositorioUsuariosEnMemoria(List<CuentaUsuario> cuentas) {
         cuentas.forEach(this::agregar);
     }
 
     /**
-     * Dos cuentas de prueba: admin (organizador, clave 123) y visitante (aficionado, clave 321). Ya no se usan
-     * para entrar a la aplicacion; solo en las pruebas. Se guarda el hash de las claves, no las claves.
+     * Creates a repository with two test accounts: {@code admin} (organizer, password 123) and {@code visitante}
+     * (fan, password 321). They are only used by the tests, not to sign in to the application, and only the
+     * password hashes are stored.
+     *
+     * @return the repository
      */
     public static RepositorioUsuariosEnMemoria demostracion() {
         return new RepositorioUsuariosEnMemoria(List.of(
@@ -62,7 +71,6 @@ public class RepositorioUsuariosEnMemoria implements RepositorioUsuarios {
         return Alta.CREADA;
     }
 
-    /** Guarda la cuenta con su propio id (el que traiga, o el siguiente). */
     @Override
     public synchronized Alta actualizarDatos(String usuario, String nombre, String correo) {
         CuentaUsuario c = cuentas.get(RepositorioUsuarios.normalizar(usuario));
@@ -76,7 +84,8 @@ public class RepositorioUsuariosEnMemoria implements RepositorioUsuarios {
         }
         cuentas.put(RepositorioUsuarios.normalizar(usuario), new CuentaUsuario(c.usuario(), nombre, nuevo, c.rol(), c.claveHash(), c.id()));
         if (otroCorreo) {
-            verificaciones.remove(RepositorioUsuarios.normalizar(usuario)); // otro correo: vuelve a «sin verificar» y sin codigo
+            // A new email goes back to unverified, without a code.
+            verificaciones.remove(RepositorioUsuarios.normalizar(usuario));
         }
         return Alta.CREADA;
     }
@@ -112,6 +121,7 @@ public class RepositorioUsuariosEnMemoria implements RepositorioUsuarios {
         }
     }
 
+    /** Stores the account with its own id, the one it brings or the next one. */
     private void agregar(CuentaUsuario cuenta) {
         CuentaUsuario conId = cuenta.id() > 0 ? cuenta : cuenta.conId(siguienteId);
         siguienteId = Math.max(siguienteId, conId.id()) + 1;

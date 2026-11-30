@@ -4,14 +4,15 @@ import java.io.Serializable;
 import java.util.ArrayList;
 
 /**
- * Una etapa del campeonato: fase regular, fase de grupos, llave, etc.
- * Los partidos guardan el indice de la fase a la que pertenecen.
+ * Stage of a {@link Campeonato}, such as the regular season, the group stage or a bracket, organized by its
+ * {@link TipoFase}. Each {@link Partido} stores the index of the phase it belongs to.
  */
 public class Fase implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    public static final int LIBRE = -2; // posicion vacia en una llave (el rival pasa directo)
+    /** Empty slot in a bracket; the rival advances directly. */
+    public static final int LIBRE = -2;
 
     private String nombre;
     private TipoFase tipo;
@@ -19,27 +20,40 @@ public class Fase implements Serializable {
     private boolean idaYVuelta;
     private boolean finalUnica = true;
     private boolean ventajaDeportiva;
-    private int maxRondas;      // eliminatoria: 0 = hasta que quede un ganador
+    // Knockout: 0 = until a single winner is left.
+    private int maxRondas;
     private int rondasSuizo;
     private boolean conReinicio;
 
-    // Equipos de la fase ordenados por siembra (el primero es el mejor)
+    // Teams of the phase ordered by seed, best first.
     private ArrayList<Integer> participantes = new ArrayList<>();
-    // Fase de grupos: ids de los equipos de cada grupo (A, B, C...)
+    // Group stage: team ids of each group (A, B, C...).
     private ArrayList<ArrayList<Integer>> grupos = new ArrayList<>();
-    // Eliminatorias: orden de la llave en la primera ronda (LIBRE = sin rival)
+    // Knockout: bracket order in the first round (LIBRE = no rival).
     private ArrayList<Integer> cuadro = new ArrayList<>();
-    // true si los grupos son divisiones de una liga (Liga A, Liga B...) y no grupos de un sorteo
+    // True when the groups are league divisions (Liga A, Liga B...) rather than drawn groups.
     private boolean divisiones;
 
     public Fase() {
     }
 
+    /**
+     * Creates a phase.
+     *
+     * @param nombre phase name
+     * @param tipo   how its matches are organized
+     */
     public Fase(String nombre, TipoFase tipo) {
         this.nombre = nombre;
         this.tipo = tipo;
     }
 
+    /**
+     * Returns the letter of a group: {@code A} for index {@code 0}, and so on.
+     *
+     * @param indice group index
+     * @return the group letter
+     */
     public static String letraGrupo(int indice) {
         return String.valueOf((char) ('A' + indice));
     }
@@ -148,7 +162,12 @@ public class Fase implements Serializable {
         this.divisiones = divisiones;
     }
 
-    /** Nombre del grupo para mostrar: «Liga B» en una liga con divisiones, «Grupo B» en los demas formatos. */
+    /**
+     * Returns the group name to show: «Liga B» in a league with divisions, «Grupo B» in the other formats.
+     *
+     * @param indice group index
+     * @return the group name
+     */
     public String nombreGrupo(int indice) {
         return (divisiones ? "Liga " : "Grupo ") + letraGrupo(indice);
     }

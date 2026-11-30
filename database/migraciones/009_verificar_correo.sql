@@ -1,11 +1,11 @@
 -- =====================================================================
---  Migracion 009 · Mi perfil: verificar el correo
---  Agrega a usuarios si el correo esta verificado y el codigo de
---  verificacion pendiente: su hash (nunca el codigo), cuando vence
---  (15 minutos) y los intentos fallidos (maximo 5). Las cuentas que
---  ya existen quedan con el correo sin verificar.
---  Va despues de la 008. Solo ALTER TABLE ... ADD COLUMN: en una
---  transaccion y se puede repetir (IF NOT EXISTS).
+--  Migration 009 · Mi perfil: verify the email
+--  Adds to usuarios whether the email is verified and the pending
+--  verification code: its hash (never the code), when it expires
+--  (15 minutes) and the failed attempts (at most 5). Existing
+--  accounts keep an unverified email.
+--  Runs after 008. Only ALTER TABLE ... ADD COLUMN, in a
+--  transaction, and can be repeated (IF NOT EXISTS).
 -- =====================================================================
 BEGIN;
 

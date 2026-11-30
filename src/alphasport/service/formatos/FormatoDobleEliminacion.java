@@ -5,8 +5,8 @@ import alphasport.model.Campeonato;
 import alphasport.model.Fase;
 
 /**
- * Doble eliminacion: llave de ganadores y llave de perdedores. Un equipo
- * queda fuera al perder dos veces. Todos los partidos son a partido unico.
+ * Double-elimination format: winners' and losers' brackets, and a team is out after losing twice. Every tie is a
+ * single match.
  */
 public class FormatoDobleEliminacion extends FormatoCampeonato {
 

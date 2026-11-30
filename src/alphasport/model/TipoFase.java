@@ -1,9 +1,17 @@
 package alphasport.model;
 
+/**
+ * How the matches of a {@link Fase} are organized.
+ */
 public enum TipoFase {
-    LIGA,              // todos contra todos en una sola tabla
-    GRUPOS,            // varias mini ligas (tambien se usa para cuadrangulares)
-    SUIZO,             // una tabla, rondas emparejadas segun la clasificacion
-    ELIMINATORIA,      // llave de eliminacion directa
-    DOBLE_ELIMINACION  // llave de ganadores + llave de perdedores
+    /** Round robin in a single table. */
+    LIGA,
+    /** Several mini leagues; also used for quadrangulars. */
+    GRUPOS,
+    /** A single table with rounds paired by standings. */
+    SUIZO,
+    /** Single-elimination bracket. */
+    ELIMINATORIA,
+    /** Winners bracket plus losers bracket. */
+    DOBLE_ELIMINACION
 }

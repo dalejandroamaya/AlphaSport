@@ -1,20 +1,21 @@
 package alphasport.model;
 
 /**
- * Lo que un rol puede hacer. Un rol nuevo (por ejemplo, el jugador del modo Fantasy) es solo otro conjunto
- * de permisos en {@link Rol}: las pantallas y el servidor preguntan por el permiso, no por el rol.
+ * What a role may do. A new role (for example, the player of a Fantasy mode) is just another set of permissions
+ * in {@link Rol}: the screens and the server ask for the permission, never for the role.
  */
 public enum Permiso {
-    /** Consultar el campeonato, las estadisticas, el historial y las noticias publicadas. */
+    /** View the championship, statistics, history and published news. */
     VER("ver el campeonato"),
-    /** Crear, editar y eliminar: campeonato, equipos, partidos, votaciones e historial. */
+    /** Create, edit and delete the championship, teams, matches, votes and history. */
     GESTIONAR_CAMPEONATO("crear, editar ni eliminar"),
-    /** Publicar, aprobar y eliminar noticias y comentarios; ver las propuestas pendientes. */
+    /** Publish, approve and delete news and comments, and see pending proposals. */
     MODERAR_NOTICIAS("publicar ni moderar noticias"),
-    /** Proponer una noticia (queda pendiente hasta que se apruebe). */
+    /** Propose a news item, which stays pending until approved. */
     PROPONER_NOTICIA("proponer noticias"),
+    /** Comment on published news. */
     COMENTAR("comentar"),
-    /** Calificar a los jugadores de un partido. El administrador no vota: ya influye al registrar el partido. */
+    /** Rate the players of a match. The organizer does not vote, since it already shapes the match record. */
     VOTAR_JUGADORES("calificar a los jugadores");
 
     private final String accion;
@@ -23,7 +24,11 @@ public enum Permiso {
         this.accion = accion;
     }
 
-    /** Lo que permite, para el mensaje de «no puede ...». */
+    /**
+     * Returns what the permission allows, worded for the «no puede ...» message.
+     *
+     * @return the action text
+     */
     public String getAccion() {
         return accion;
     }

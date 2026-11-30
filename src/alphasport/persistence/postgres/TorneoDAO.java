@@ -12,34 +12,68 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tablas torneos, torneo_criterios y divisiones.
+ * Data access for the {@code torneos}, {@code torneo_criterios} and {@code divisiones} tables: the tournament
+ * header with its rules, its optimistic version and its status ({@link #ACTUAL} or {@link #ARCHIVADO}).
  */
 final class TorneoDAO {
 
+    /** Status of an active championship. */
     static final String ACTUAL = "ACTUAL";
+    /** Status of a championship stored in the history. */
     static final String ARCHIVADO = "ARCHIVADO";
 
-    /** Fila de torneos sin cargar el resto: para saber que hay y si cambio. */
+    /**
+     * Header of a tournament row, enough to know what exists and whether it changed.
+     *
+     * @param id      database id
+     * @param version optimistic version, incremented on every save
+     * @param codigo  championship code
+     */
     record Cabecera(int id, int version, String codigo) {
     }
 
-    /** Campeonato en curso con su organizador (0 y null si no tiene dueno). */
+    /**
+     * Active championship with its organizer.
+     *
+     * @param codigo      championship code
+     * @param propietario owner user id, or {@code 0} without owner
+     * @param organizador owner name, or {@code null} without owner
+     */
     record Activo(String codigo, int propietario, String organizador) {
     }
 
-    /** Todos los torneos en curso (puede haber varios), del mas antiguo al mas nuevo. */
+    /**
+     * Lists every active tournament, oldest first.
+     *
+     * @param con open connection
+     * @return the headers of the active tournaments
+     * @throws SQLException if the query fails
+     */
     List<Cabecera> actuales(Connection con) throws SQLException {
         return Sql.listar(con, "SELECT id, version, codigo FROM torneos WHERE situacion = 'ACTUAL' ORDER BY id",
                 rs -> new Cabecera(rs.getInt(1), rs.getInt(2), rs.getString(3)));
     }
 
-    /** El torneo en curso con ese codigo, o null. */
+    /**
+     * Finds the active tournament with the given code.
+     *
+     * @param con    open connection
+     * @param codigo championship code
+     * @return its header, or {@code null} if it is not active
+     * @throws SQLException if the query fails
+     */
     Cabecera actual(Connection con, String codigo) throws SQLException {
         return Sql.uno(con, "SELECT id, version, codigo FROM torneos WHERE codigo = ? AND situacion = 'ACTUAL'",
                 rs -> new Cabecera(rs.getInt(1), rs.getInt(2), rs.getString(3)), codigo);
     }
 
-    /** Los campeonatos en curso con el nombre de su organizador (LEFT JOIN: tambien los que no tienen dueno). */
+    /**
+     * Lists the active championships with the name of their organizer, including those without owner.
+     *
+     * @param con open connection
+     * @return the active championships, oldest first
+     * @throws SQLException if the query fails
+     */
     List<Activo> activos(Connection con) throws SQLException {
         return Sql.listar(con, """
                 SELECT t.codigo, t.propietario_id, u.nombre
@@ -49,10 +83,14 @@ final class TorneoDAO {
     }
 
     /**
-     * Un Organizador toma un campeonato sin dueno (y su copia del historial, si la hay). El WHERE pide que siga
-     * sin dueno: si dos lo intentan a la vez, solo el primero lo consigue.
+     * Assigns an ownerless championship, and its history copy if any, to an organizer. The update requires the
+     * row to still have no owner, so when two organizers try at once only the first succeeds.
      *
-     * @return true si lo tomo
+     * @param con         open connection
+     * @param codigo      championship code
+     * @param propietario user id of the organizer
+     * @return {@code true} if the championship was taken
+     * @throws SQLException if a statement fails
      */
     boolean tomar(Connection con, String codigo, int propietario) throws SQLException {
         int tomados = Sql.cambiar(con, """
@@ -65,32 +103,65 @@ final class TorneoDAO {
         return tomados == 1;
     }
 
-    /** Las noticias de un torneo pasan a otro (al cambiar de formato el torneo se rehace con otro id). */
+    /**
+     * Moves the news of one tournament to another, used when a format change rebuilds the tournament with a
+     * new id.
+     *
+     * @param con   open connection
+     * @param desde database id of the old tournament
+     * @param hacia database id of the new tournament
+     * @throws SQLException if the statement fails
+     */
     void moverNoticias(Connection con, int desde, int hacia) throws SQLException {
         Sql.cambiar(con, "UPDATE noticias SET torneo_id = ? WHERE torneo_id = ?", hacia, desde);
     }
 
-    /** Archivados, el mas reciente primero. */
+    /**
+     * Lists the archived tournaments, most recent first.
+     *
+     * @param con open connection
+     * @return the headers of the archived tournaments
+     * @throws SQLException if the query fails
+     */
     List<Cabecera> archivados(Connection con) throws SQLException {
         return Sql.listar(con, "SELECT id, version, codigo FROM torneos WHERE situacion = 'ARCHIVADO' ORDER BY fecha_archivo DESC NULLS LAST, id DESC",
                 rs -> new Cabecera(rs.getInt(1), rs.getInt(2), rs.getString(3)));
     }
 
+    /**
+     * Inserts a new tournament row.
+     *
+     * @param con       open connection
+     * @param c         championship to insert
+     * @param situacion {@link #ACTUAL} or {@link #ARCHIVADO}
+     * @return the new database id
+     * @throws SQLException if the statement fails
+     */
     int insertar(Connection con, Campeonato c, String situacion) throws SQLException {
         return Sql.insertar(con, "INSERT INTO torneos (codigo, situacion, nombre, formato, propietario_id) VALUES (?, ?, ?, ?, ?) RETURNING id",
                 c.getCodigo(), situacion, c.getNombreCampeonato(), c.getFormato().name(), c.getPropietario() > 0 ? c.getPropietario() : null);
     }
 
     /**
-     * Sube la version si nadie mas guardo desde que se leyo.
+     * Increments the version only if nobody saved since it was read (optimistic locking).
      *
-     * @return false si otro programa guardo antes (no se cambia nada)
+     * @param con     open connection
+     * @param id      database id of the tournament
+     * @param version version read earlier
+     * @return {@code false} if another program saved first; nothing is changed then
+     * @throws SQLException if the statement fails
      */
     boolean avanzarVersion(Connection con, int id, int version) throws SQLException {
         return Sql.cambiar(con, "UPDATE torneos SET version = version + 1, actualizado_en = CURRENT_TIMESTAMP WHERE id = ? AND version = ?", id, version) == 1;
     }
 
-    /** El torneo en curso pasa al historial tal como esta: sus ids, notas y votos no cambian. */
+    /**
+     * Moves the active tournament to the history as it is, keeping its ids, ratings and votes.
+     *
+     * @param con open connection
+     * @param id  database id of the tournament
+     * @throws SQLException if the statement fails
+     */
     void archivar(Connection con, int id) throws SQLException {
         Sql.cambiar(con, """
                 UPDATE torneos SET situacion = 'ARCHIVADO', fecha_archivo = COALESCE(fecha_archivo, CURRENT_DATE),
@@ -98,7 +169,13 @@ final class TorneoDAO {
                  WHERE id = ?""", id);
     }
 
-    /** Borra la copia archivada de un torneo, si la hay. */
+    /**
+     * Deletes the archived copy of a tournament, if there is one.
+     *
+     * @param con    open connection
+     * @param codigo championship code
+     * @throws SQLException if a statement fails
+     */
     void eliminarArchivado(Connection con, String codigo) throws SQLException {
         Integer id = Sql.uno(con, "SELECT id FROM torneos WHERE codigo = ? AND situacion = 'ARCHIVADO'", rs -> rs.getInt(1), codigo);
         if (id != null) {
@@ -106,13 +183,29 @@ final class TorneoDAO {
         }
     }
 
+    /**
+     * Deletes a tournament with everything that belongs to it.
+     *
+     * @param con open connection
+     * @param id  database id of the tournament
+     * @return {@code true} if the tournament existed
+     * @throws SQLException if a statement fails
+     */
     boolean eliminar(Connection con, int id) throws SQLException {
-        // Los eventos y los partidos apuntan a equipos y jugadores sin cascada: se borran antes.
+        // Matches and their events reference teams and players without cascade, so they go first.
         Sql.cambiar(con, "DELETE FROM partidos WHERE torneo_id = ?", id);
         return Sql.cambiar(con, "DELETE FROM torneos WHERE id = ?", id) == 1;
     }
 
-    /** Datos y reglas del torneo (el campeon se guarda aparte, cuando ya existen los equipos). */
+    /**
+     * Updates the tournament data and rules, and rewrites its tie-breaker criteria. The champion is stored
+     * separately by {@link #guardarCampeon}, once the teams exist.
+     *
+     * @param con open connection
+     * @param id  database id of the tournament
+     * @param c   championship with the new data
+     * @throws SQLException if a statement fails
+     */
     void actualizar(Connection con, int id, Campeonato c) throws SQLException {
         ConfiguracionTorneo r = c.getConfiguracion();
         Sql.cambiar(con, """
@@ -136,14 +229,26 @@ final class TorneoDAO {
         }
     }
 
+    /**
+     * Stores the champion of the tournament.
+     *
+     * @param con      open connection
+     * @param id       database id of the tournament
+     * @param idEquipo database id of the champion, or {@code null} if there is none
+     * @throws SQLException if the statement fails
+     */
     void guardarCampeon(Connection con, int id, Integer idEquipo) throws SQLException {
         Sql.cambiar(con, "UPDATE torneos SET campeon_id = ? WHERE id = ?", idEquipo, id);
     }
 
     /**
-     * Crea las divisiones que falten: las del torneo y la de cualquier equipo que venga de una division mayor.
+     * Creates the missing divisions: those of the tournament plus any higher division a team still belongs to.
      *
-     * @return indice de la division -> id
+     * @param con open connection
+     * @param id  database id of the tournament
+     * @param c   championship with its configuration and teams
+     * @return division index to division id
+     * @throws SQLException if a statement fails
      */
     Map<Integer, Integer> guardarDivisiones(Connection con, int id, Campeonato c) throws SQLException {
         int cuantas = c.getConfiguracion().getDivisiones();
@@ -157,7 +262,13 @@ final class TorneoDAO {
         return Sql.mapa(con, "SELECT indice, id FROM divisiones WHERE torneo_id = ?", id);
     }
 
-    /** Borra las divisiones que ya no usa el torneo ni ningun equipo. */
+    /**
+     * Deletes the divisions that neither the tournament nor any team uses anymore.
+     *
+     * @param con open connection
+     * @param id  database id of the tournament
+     * @throws SQLException if the statement fails
+     */
     void limpiarDivisiones(Connection con, int id) throws SQLException {
         Sql.cambiar(con, """
                 DELETE FROM divisiones d USING torneos t
@@ -165,7 +276,14 @@ final class TorneoDAO {
                    AND NOT EXISTS (SELECT 1 FROM equipos e WHERE e.division_id = d.id)""", id);
     }
 
-    /** Torneo con sus reglas, sin equipos, fases ni partidos. */
+    /**
+     * Reads a tournament with its rules, criteria and champion, without teams, phases or matches.
+     *
+     * @param con open connection
+     * @param id  database id of the tournament
+     * @return the championship header
+     * @throws SQLException if a query fails
+     */
     Campeonato leer(Connection con, int id) throws SQLException {
         Campeonato campeonato = Sql.uno(con, "SELECT * FROM torneos WHERE id = ?", rs -> {
             ConfiguracionTorneo r = new ConfiguracionTorneo();
@@ -188,7 +306,8 @@ final class TorneoDAO {
             r.setAscensos(rs.getInt("ascensos"));
             Campeonato c = new Campeonato(rs.getString("nombre"), TipoFormato.valueOf(rs.getString("formato")), r);
             c.setCodigo(rs.getString("codigo"));
-            c.setPropietario(rs.getInt("propietario_id")); // 0 si es NULL (sin dueno)
+            // getInt returns 0 for NULL, which means no owner.
+            c.setPropietario(rs.getInt("propietario_id"));
             c.setPasoActual(rs.getInt("paso_actual"));
             c.setSemilla(rs.getLong("semilla"));
             c.setFechaArchivo(rs.getDate("fecha_archivo") == null ? null : rs.getDate("fecha_archivo").toLocalDate().toString());

@@ -4,15 +4,21 @@ import java.awt.Desktop;
 import java.net.URI;
 
 /**
- * Version web del programa Java: inicia el servidor local y abre la interfaz en el navegador.
- * <p>
- * En internet (Render) el proveedor da la variable PORT: entonces atiende la direccion publica
- * (RENDER_EXTERNAL_HOSTNAME, o ALPHASPORT_HOST en otro proveedor) y no abre ningun navegador.
+ * Entry point of the web version: starts the local {@link ServidorWeb} built by {@link FabricaAplicacion} and
+ * opens the interface in the browser. On a hosting provider such as Render, which sets {@code PORT}, it serves
+ * the public address ({@code RENDER_EXTERNAL_HOSTNAME} or {@code ALPHASPORT_HOST}) and opens no browser.
  */
 public class AlphaSportApp {
 
     private static final int PUERTO = 8080;
 
+    /**
+     * Starts the web server; exits with status {@code 1} if the database is not ready or the public address is
+     * missing.
+     *
+     * @param args not used
+     * @throws Exception if the server cannot start
+     */
     public static void main(String[] args) throws Exception {
         FabricaAplicacion fabrica = new FabricaAplicacion();
         ServidorWeb servidor;
@@ -44,7 +50,8 @@ public class AlphaSportApp {
             System.out.println("AlphaSport está publicado en https://" + anfitrion.trim() + "/ (puerto " + puertoInternet.trim() + ")");
             return;
         }
-        servidor.alSalir(() -> System.exit(0)); // «Cerrar programa» en la web termina este proceso
+        // "Cerrar programa" in the web ends this process.
+        servidor.alSalir(() -> System.exit(0));
         int puerto = servidor.iniciar(PUERTO);
         String direccion = "http://127.0.0.1:" + puerto + "/";
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {

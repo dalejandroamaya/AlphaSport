@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * JSON minimo para la API: escribe mapas, listas, textos, numeros y booleanos, y los lee de vuelta.
+ * Minimal JSON for the API: writes maps, lists, texts, numbers and booleans, and reads them back, so the
+ * program needs no JSON library.
  */
 public final class Json {
 
@@ -17,12 +18,25 @@ public final class Json {
         this.texto = texto;
     }
 
+    /**
+     * Writes a value as JSON.
+     *
+     * @param valor map, list, text, number, boolean or {@code null}
+     * @return the JSON text
+     */
     public static String escribir(Object valor) {
         StringBuilder sb = new StringBuilder();
         escribir(sb, valor);
         return sb.toString();
     }
 
+    /**
+     * Parses a JSON object.
+     *
+     * @param texto JSON text
+     * @return the object, or an empty map for a blank text
+     * @throws IllegalArgumentException if the text is not a JSON object
+     */
     @SuppressWarnings("unchecked")
     public static Map<String, Object> leerObjeto(String texto) {
         if (texto == null || texto.isBlank()) {

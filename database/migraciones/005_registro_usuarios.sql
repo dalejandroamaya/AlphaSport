@@ -1,10 +1,10 @@
 -- =====================================================================
---  Migracion 005 · registro de cuentas (Organizador y Aficionado)
---  Las cuentas se crean desde la pantalla «Registrarse» y se guardan en
---  la tabla usuarios. Cambia los roles ADMIN y VISITANTE por ORGANIZADOR
---  y AFICIONADO sin perder ninguna fila, y deja el usuario y el correo
---  en minusculas (asi UNIQUE no distingue mayusculas).
---  Necesita la migracion 004. Va en una transaccion y se puede repetir.
+--  Migration 005 · account sign-up (Organizador and Aficionado)
+--  Accounts are created from the «Registrarse» screen and stored in
+--  the usuarios table. Renames the ADMIN and VISITANTE roles to ORGANIZADOR
+--  and AFICIONADO without losing any row, and stores username and email
+--  in lower case (so UNIQUE ignores letter case).
+--  Requires migration 004. Runs in a transaction and can be repeated.
 -- =====================================================================
 BEGIN;
 
@@ -16,7 +16,7 @@ BEGIN
     END IF;
 END $$;
 
--- 1. El rol: se quita la regla vieja, se agranda la columna ('ORGANIZADOR' tiene 11 letras) y se migran las filas.
+-- 1. Role: drop the old check, widen the column ('ORGANIZADOR' has 11 letters) and migrate the rows.
 ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_rol_check;
 ALTER TABLE usuarios ALTER COLUMN rol TYPE VARCHAR(12);
 UPDATE usuarios SET rol = 'ORGANIZADOR' WHERE rol = 'ADMIN';
@@ -24,14 +24,14 @@ UPDATE usuarios SET rol = 'AFICIONADO' WHERE rol = 'VISITANTE';
 ALTER TABLE usuarios ALTER COLUMN rol SET DEFAULT 'AFICIONADO';
 ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check CHECK (rol IN ('ORGANIZADOR', 'AFICIONADO'));
 
--- 2. Usuario y correo en minusculas: «Ana» y «ana» son la misma cuenta.
+-- 2. Username and email in lower case: «Ana» and «ana» are the same account.
 UPDATE usuarios SET username = LOWER(TRIM(username)) WHERE username <> LOWER(TRIM(username));
 UPDATE usuarios SET email = LOWER(TRIM(email)) WHERE email <> LOWER(TRIM(email));
 ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_minusculas;
 ALTER TABLE usuarios ADD CONSTRAINT usuarios_minusculas
     CHECK (username = LOWER(username) AND (email IS NULL OR email = LOWER(email)));
 
--- 3. Version 5 (solo si no estaba).
+-- 3. Version 5 (only if missing).
 INSERT INTO esquema_version (version)
 SELECT 5 WHERE NOT EXISTS (SELECT 1 FROM esquema_version WHERE version = 5);
 

@@ -6,23 +6,33 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * [REQ-07] Nota del sistema de un partido (escala 1.0 a 10.0): 6.0 de base para todo el que jugo; gol +1.0,
- * asistencia +0.5, amarilla -0.5, roja -2.0. El portero ademas suma +1.5 con la valla invicta y resta 0.3 por
- * cada gol recibido. Siempre queda entre 1.0 y 10.0, redondeada a 1 decimal. La version web tiene su gemela
- * en web/js/service/calificaciones.js.
+ * [REQ-07] {@link ReglaPuntuacion} for the system rating of a match on a 1.0 to 10.0 scale: 6.0 base for everyone
+ * who played; goal +1.0, assist +0.5, yellow card -0.5, red card -2.0. A goalkeeper also gets +1.5 for a clean
+ * sheet or -0.3 per goal conceded. The result is clamped to 1.0..10.0 and rounded to one decimal. The web
+ * version mirrors it in {@code web/js/service/calificaciones.js}.
  */
 public final class PuntuacionNotaPartido implements ReglaPuntuacion {
 
+    /** Shared instance of these rules. */
     public static final PuntuacionNotaPartido REGLAS = new PuntuacionNotaPartido();
 
+    /** Base rating for every player who played. */
     public static final double NOTA_BASE = 6.0;
+    /** Points per goal. */
     public static final double PUNTOS_GOL = 1.0;
+    /** Points per assist. */
     public static final double PUNTOS_ASISTENCIA = 0.5;
+    /** Points per yellow card. */
     public static final double PUNTOS_AMARILLA = -0.5;
+    /** Points per red card. */
     public static final double PUNTOS_ROJA = -2.0;
+    /** Goalkeeper points for a clean sheet. */
     public static final double PUNTOS_VALLA_INVICTA = 1.5;
+    /** Goalkeeper points per goal conceded. */
     public static final double PUNTOS_GOL_RECIBIDO = -0.3;
+    /** Lowest possible rating. */
     public static final double NOTA_MINIMA = 1.0;
+    /** Highest possible rating. */
     public static final double NOTA_MAXIMA = 10.0;
 
     private PuntuacionNotaPartido() {
@@ -51,7 +61,15 @@ public final class PuntuacionNotaPartido implements ReglaPuntuacion {
         return redondear(acotada);
     }
 
-    /** Agrega al desglose una linea por concepto («Gol ×2: +2.0») y devuelve los puntos. Sirve a otras reglas. */
+    /**
+     * Adds one breakdown line for a concept, such as {@code Gol ×2: +2.0}; other scoring rules can reuse it.
+     *
+     * @param desglose list that receives the line
+     * @param concepto name of the concept
+     * @param veces    times it happened; nothing is added if zero or less
+     * @param puntos   points per occurrence
+     * @return the total points of the concept
+     */
     public static double sumar(List<String> desglose, String concepto, int veces, double puntos) {
         if (veces <= 0) {
             return 0;
@@ -61,7 +79,12 @@ public final class PuntuacionNotaPartido implements ReglaPuntuacion {
         return total;
     }
 
-    /** Redondeo a 1 decimal «mitad hacia arriba» (8.45 -> 8.5), sin errores de coma flotante. */
+    /**
+     * Rounds to one decimal, half up ({@code 8.45} becomes {@code 8.5}), without floating-point errors.
+     *
+     * @param valor value to round
+     * @return the rounded value
+     */
     public static double redondear(double valor) {
         return BigDecimal.valueOf(valor).setScale(1, RoundingMode.HALF_UP).doubleValue();
     }

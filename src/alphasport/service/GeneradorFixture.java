@@ -5,16 +5,18 @@ import java.util.List;
 import alphasport.model.Fase;
 
 /**
- * Utilidades para armar calendarios y llaves.
+ * Fixture utilities used by the formats and {@link MotorCampeonato}: round-robin calendars, seeding orders and
+ * knockout brackets.
  */
 public class GeneradorFixture {
 
     /**
-     * Calendario todos contra todos con el metodo del circulo (el mismo que
-     * usaba el prototipo de P2, ahora con local/visitante alternado).
-     * Cada elemento de la lista es una jornada; cada jornada es una lista de
-     * cruces {local, visitante}. Si el numero de equipos es impar, en cada
-     * jornada descansa un equipo.
+     * Builds a round-robin calendar with the circle method, alternating home and away. With an odd number of
+     * teams, one team rests on each matchday.
+     *
+     * @param ids        team identifiers
+     * @param idaYVuelta whether to add the second leg with home and away swapped
+     * @return the matchdays; each one is a list of {@code {home, away}} pairs
      */
     public static ArrayList<ArrayList<int[]>> todosContraTodos(List<Integer> ids, boolean idaYVuelta) {
         ArrayList<Integer> equipos = new ArrayList<>(ids);
@@ -53,6 +55,12 @@ public class GeneradorFixture {
         return jornadas;
     }
 
+    /**
+     * Returns the smallest power of two that is at least {@code n}.
+     *
+     * @param n number of teams
+     * @return the power of two
+     */
     public static int siguientePotenciaDeDos(int n) {
         int p = 1;
         while (p < n) {
@@ -62,9 +70,11 @@ public class GeneradorFixture {
     }
 
     /**
-     * Orden de siembra de una llave de tamano P (potencia de 2), para que el
-     * 1 y el 2 solo se puedan cruzar en la final. Para P = 8 devuelve
-     * [1, 8, 4, 5, 2, 7, 3, 6].
+     * Returns the seeding order of a bracket of size {@code p}, so seeds 1 and 2 can only meet in the final.
+     * For {@code p = 8} it returns {@code [1, 8, 4, 5, 2, 7, 3, 6]}.
+     *
+     * @param p bracket size, a power of two
+     * @return the seeds in bracket order
      */
     public static ArrayList<Integer> ordenSembrado(int p) {
         ArrayList<Integer> orden = new ArrayList<>();
@@ -87,9 +97,11 @@ public class GeneradorFixture {
     }
 
     /**
-     * Llave de la primera ronda a partir de los equipos ordenados por siembra.
-     * Si no son potencia de 2, los mejores sembrados quedan con rival LIBRE
-     * (pasan directo a la segunda ronda).
+     * Builds the first-round bracket from the teams in seeding order. When their number is not a power of two,
+     * the best seeds face {@link Fase#LIBRE} and go straight to the second round.
+     *
+     * @param sembrados team identifiers, best seed first
+     * @return the bracket slots in order
      */
     public static ArrayList<Integer> cuadroDesdeSiembra(List<Integer> sembrados) {
         int p = siguientePotenciaDeDos(Math.max(2, sembrados.size()));
@@ -100,6 +112,12 @@ public class GeneradorFixture {
         return cuadro;
     }
 
+    /**
+     * Names a knockout round by the number of teams in it, such as {@code Final}.
+     *
+     * @param equiposEnRonda teams playing the round
+     * @return the round name
+     */
     public static String nombreRonda(int equiposEnRonda) {
         switch (equiposEnRonda) {
             case 2:

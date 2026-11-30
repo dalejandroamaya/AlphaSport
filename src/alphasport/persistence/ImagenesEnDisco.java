@@ -6,12 +6,17 @@ import java.nio.file.Path;
 import java.util.UUID;
 
 /**
- * Fotos de las noticias en una carpeta. La base de datos solo guarda el nombre de cada archivo.
+ * {@link RepositorioImagenes} that keeps news images in a folder; the news only record each file name.
  */
 public class ImagenesEnDisco implements RepositorioImagenes {
 
     private final Path carpeta;
 
+    /**
+     * Creates the store.
+     *
+     * @param carpeta image folder
+     */
     public ImagenesEnDisco(Path carpeta) {
         this.carpeta = carpeta;
     }
@@ -50,7 +55,7 @@ public class ImagenesEnDisco implements RepositorioImagenes {
         }
     }
 
-    /** Solo nombres de la carpeta (nada de «../»). */
+    /** Resolves a name inside the folder only, rejecting {@code ../} paths. */
     private Path rutaSegura(String nombre) {
         if (nombre == null || nombre.isBlank()) {
             return null;

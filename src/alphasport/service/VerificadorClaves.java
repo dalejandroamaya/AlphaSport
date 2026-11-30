@@ -1,14 +1,26 @@
 package alphasport.service;
 
 /**
- * Convierte una clave en un hash que se puede guardar y revisa si una clave coincide con el. Nunca se guarda
- * la clave: si alguien lee la tabla usuarios, no obtiene las claves.
+ * Turns a password into a hash that can be stored and checks whether a password matches it. The password itself
+ * is never stored, so reading the {@code usuarios} table reveals no passwords. {@link ClavesPbkdf2} is the
+ * implementation used by {@link AutenticacionService}.
  */
 public interface VerificadorClaves {
 
-    /** Hash nuevo de la clave (con su propia sal: dos hashes de la misma clave son distintos). */
+    /**
+     * Computes a new hash with its own salt, so two hashes of the same password differ.
+     *
+     * @param clave password
+     * @return the hash to store
+     */
     String hash(String clave);
 
-    /** true si la clave corresponde al hash guardado; false si no, o si el hash no tiene un formato conocido. */
+    /**
+     * Checks a password against a stored hash.
+     *
+     * @param clave password typed by the user
+     * @param hash  stored hash
+     * @return {@code true} if they match; {@code false} otherwise or if the hash format is unknown
+     */
     boolean coincide(String clave, String hash);
 }

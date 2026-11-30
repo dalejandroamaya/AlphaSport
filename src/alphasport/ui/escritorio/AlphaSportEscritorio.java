@@ -3,11 +3,16 @@ package alphasport.ui.escritorio;
 import javafx.application.Application;
 
 /**
- * Punto de entrada de la version de escritorio (JavaFX). Se separa de la clase
- * Application para que JavaFX funcione tambien cargado desde el classpath.
+ * Entry point of the desktop version (JavaFX). It is kept apart from the {@link Aplicacion} class, which extends
+ * {@code Application}, so JavaFX also works when loaded from the classpath.
  */
 public class AlphaSportEscritorio {
 
+    /**
+     * Launches the JavaFX application.
+     *
+     * @param args command-line arguments, passed to JavaFX
+     */
     public static void main(String[] args) {
         Application.launch(Aplicacion.class, args);
     }

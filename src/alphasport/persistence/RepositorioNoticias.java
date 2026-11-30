@@ -6,54 +6,120 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Noticias y sus comentarios (las fotos van en un {@link RepositorioImagenes}). El programa usa PostgreSQL
- * ({@link alphasport.persistence.postgres.PostgresRepositorioNoticias}); las versiones en memoria y en archivo
- * quedan para las pruebas y para pasar los datos anteriores a la base de datos.
+ * Storage of news and their comments; images go to a {@link RepositorioImagenes}. The program uses PostgreSQL
+ * ({@link alphasport.persistence.postgres.PostgresRepositorioNoticias}); the memory and file versions remain for
+ * the tests and for moving older data into the database.
  */
 public interface RepositorioNoticias {
 
     /**
-     * Las aprobadas de un campeonato (su codigo) y las generales, la mas reciente primero, con sus comentarios.
-     * {@code campeonato} null = todas.
+     * Lists the approved news of a championship plus the general ones, newest first, with their comments.
+     *
+     * @param campeonato championship code, or {@code null} for all
+     * @return the published news
+     * @throws PersistenciaException if the storage fails
      */
     List<Noticia> publicadas(String campeonato) throws PersistenciaException;
 
-    /** Las que esperan moderacion de un campeonato y las generales, la mas reciente primero (null = todas). */
+    /**
+     * Lists the news awaiting moderation of a championship plus the general ones, newest first.
+     *
+     * @param campeonato championship code, or {@code null} for all
+     * @return the pending news
+     * @throws PersistenciaException if the storage fails
+     */
     List<Noticia> pendientes(String campeonato) throws PersistenciaException;
 
-    /** Todas las aprobadas, de cualquier campeonato. */
+    /**
+     * Lists every approved news item of any championship.
+     *
+     * @return the published news
+     * @throws PersistenciaException if the storage fails
+     */
     default List<Noticia> publicadas() throws PersistenciaException {
         return publicadas(null);
     }
 
-    /** Todas las que esperan moderacion, de cualquier campeonato. */
+    /**
+     * Lists every news item awaiting moderation, of any championship.
+     *
+     * @return the pending news
+     * @throws PersistenciaException if the storage fails
+     */
     default List<Noticia> pendientes() throws PersistenciaException {
         return pendientes(null);
     }
 
-    /** true si la noticia se muestra en ese campeonato: es suya o es general (null = todos). */
+    /**
+     * Tells whether a news item shows in a championship: it belongs to it or is general.
+     *
+     * @param n          the news item
+     * @param campeonato championship code, or {@code null} for all
+     * @return {@code true} if it shows there
+     */
     static boolean delCampeonato(Noticia n, String campeonato) {
         return campeonato == null || n.getCampeonato() == null || campeonato.equals(n.getCampeonato());
     }
 
-    /** La noticia con sus comentarios, o vacio si no existe. */
+    /**
+     * Finds a news item with its comments.
+     *
+     * @param id news id
+     * @return the news item, or empty if it does not exist
+     * @throws PersistenciaException if the storage fails
+     */
     Optional<Noticia> buscar(int id) throws PersistenciaException;
 
-    /** Guarda una noticia nueva y le pone su id. */
+    /**
+     * Stores a new news item and sets its id.
+     *
+     * @param noticia news item to store
+     * @throws PersistenciaException if the storage fails
+     */
     void insertar(Noticia noticia) throws PersistenciaException;
 
-    /** Guarda el titulo, el cuerpo, la foto y la aprobacion de una noticia que ya existe. */
+    /**
+     * Stores the title, body, image and approval of an existing news item.
+     *
+     * @param noticia news item to update
+     * @throws PersistenciaException if the storage fails
+     */
     void actualizar(Noticia noticia) throws PersistenciaException;
 
-    /** Borra la noticia con sus comentarios. */
+    /**
+     * Deletes a news item with its comments.
+     *
+     * @param id news id
+     * @throws PersistenciaException if the storage fails
+     */
     void eliminar(int id) throws PersistenciaException;
 
-    /** Guarda un comentario nuevo y le pone su id. */
+    /**
+     * Stores a new comment and sets its id.
+     *
+     * @param idNoticia  news id
+     * @param comentario comment to store
+     * @throws PersistenciaException if the storage fails
+     */
     void insertarComentario(int idNoticia, Comentario comentario) throws PersistenciaException;
 
-    /** false si la noticia o ese comentario no existen (nunca falla por eso). */
+    /**
+     * Deletes a comment; a missing news item or comment is not an error.
+     *
+     * @param idNoticia    news id
+     * @param idComentario comment id
+     * @return {@code false} if the news item or comment does not exist
+     * @throws PersistenciaException if the storage fails
+     */
     boolean eliminarComentario(int idNoticia, int idComentario) throws PersistenciaException;
 
-    /** true si la foto es de una noticia publicada (o de cualquiera, con {@code incluirPendientes}). */
+    /**
+     * Tells whether an image belongs to a published news item, or to any one with {@code incluirPendientes}.
+     *
+     * @param nombre            image name
+     * @param incluirPendientes whether pending news count
+     * @return {@code true} if the image may be shown
+     * @throws PersistenciaException if the storage fails
+     */
     boolean imagenVisible(String nombre, boolean incluirPendientes) throws PersistenciaException;
 }
