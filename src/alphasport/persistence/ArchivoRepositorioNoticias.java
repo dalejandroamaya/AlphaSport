@@ -12,19 +12,30 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Noticias en datos/noticias.dat (las fotos estan en datos/imagenes/: {@link ImagenesEnDisco}). Es el formato anterior a PostgreSQL: se conserva
- * para poder pasar esos datos a la base de datos.
+ * News stored in {@code datos/noticias.dat}, with images in {@code datos/imagenes/} through
+ * {@link ImagenesEnDisco}. It is the format used before PostgreSQL, kept so that data can be moved into the
+ * database.
  */
 public class ArchivoRepositorioNoticias extends RepositorioNoticiasEnMemoria {
 
     private final Path archivo;
 
+    /**
+     * Creates the repository and reads the file, if any.
+     *
+     * @param carpetaDatos data folder
+     * @throws PersistenciaException if the file cannot be read
+     */
     public ArchivoRepositorioNoticias(Path carpetaDatos) throws PersistenciaException {
         this.archivo = carpetaDatos.resolve("noticias.dat");
         noticias.addAll(leer());
     }
 
-    /** Todas las noticias del archivo, aprobadas o no, en el orden en que se crearon. */
+    /**
+     * Lists every news item in the file, approved or not, in creation order.
+     *
+     * @return the news
+     */
     public List<Noticia> todas() {
         return List.copyOf(noticias);
     }
@@ -54,15 +65,15 @@ public class ArchivoRepositorioNoticias extends RepositorioNoticiasEnMemoria {
         }
     }
 
-    /** Todos los nombres que el rol tuvo en un archivo: los de antes del registro de cuentas y los de ahora. */
+    /** Every name the role had in a file: those from before account sign-up and the current ones. */
     enum RolGuardado {
         ADMINISTRADOR, VISITANTE, ORGANIZADOR, AFICIONADO
     }
 
     /**
-     * Lee el rol de las noticias como {@link RolGuardado}: asi un archivo viejo con ADMINISTRADOR o VISITANTE
-     * no falla al no existir ya esas constantes en {@link alphasport.model.Rol}. {@code Noticia.readObject} lo
-     * convierte al rol actual por su nombre.
+     * Reads the news role as {@link RolGuardado}, so an old file with {@code ADMINISTRADOR} or {@code VISITANTE}
+     * does not fail now that {@link alphasport.model.Rol} lacks those constants. {@code Noticia.readObject} then
+     * converts it to the current role by name.
      */
     private static final class LectorConRolesAnteriores extends ObjectInputStream {
 

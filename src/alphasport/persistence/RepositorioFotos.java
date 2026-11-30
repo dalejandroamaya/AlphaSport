@@ -1,17 +1,30 @@
 package alphasport.persistence;
 
 /**
- * Donde se guardan las fotos de los jugadores (tipo cedula) y los escudos de los equipos.
- * El campeonato solo anota el nombre de cada archivo; los bytes viven aqui. Hay dos
- * implementaciones: {@link alphasport.persistence.postgres.PostgresImagenes} (tabla imagenes, la que usa el programa),
- * {@link ArchivoRepositorioFotos} (carpeta datos/imagenes) y
- * {@link RepositorioFotosEnMemoria} (pruebas).
+ * Storage of player ID-style photos and team crests. The championship only records each file name; the bytes live
+ * here. Implementations: {@link alphasport.persistence.postgres.PostgresImagenes} (the {@code imagenes} table, used
+ * by the program), {@link ArchivoRepositorioFotos} (the {@code datos/imagenes} folder) and
+ * {@link RepositorioFotosEnMemoria} (tests).
  */
 public interface RepositorioFotos {
 
-    /** Guarda los bytes con un nombre nuevo que empieza por {@code prefijo} y devuelve ese nombre. */
+    /**
+     * Stores the bytes under a new name starting with {@code prefijo}.
+     *
+     * @param datos     image bytes
+     * @param prefijo   name prefix
+     * @param extension file extension
+     * @return the new name
+     * @throws PersistenciaException if the storage fails
+     */
     String guardar(byte[] datos, String prefijo, String extension) throws PersistenciaException;
 
-    /** Bytes de una foto guardada, o null si no existe. */
+    /**
+     * Reads a stored photo.
+     *
+     * @param nombre stored name
+     * @return the bytes, or {@code null} if it does not exist
+     * @throws PersistenciaException if the storage fails
+     */
     byte[] leer(String nombre) throws PersistenciaException;
 }

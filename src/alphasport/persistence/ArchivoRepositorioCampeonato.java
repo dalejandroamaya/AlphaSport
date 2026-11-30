@@ -7,12 +7,18 @@ import java.nio.file.Path;
 import java.util.Optional;
 
 /**
- * Guarda el campeonato en curso en un archivo binario (datos/campeonato.dat).
+ * {@link RepositorioCampeonato} that stores the active championship in the binary file
+ * {@code datos/campeonato.dat}, through {@link Serializacion}.
  */
 public class ArchivoRepositorioCampeonato implements RepositorioCampeonato {
 
     private final Path archivo;
 
+    /**
+     * Creates the repository.
+     *
+     * @param carpetaDatos data folder
+     */
     public ArchivoRepositorioCampeonato(Path carpetaDatos) {
         this.archivo = carpetaDatos.resolve("campeonato.dat");
     }

@@ -8,17 +8,23 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Noticias y fotos solo en memoria (se pierden al cerrar). La usan las pruebas automaticas.
+ * In-memory {@link RepositorioNoticias} for the automated tests; data is lost on exit.
+ * {@link ArchivoRepositorioNoticias} extends it to persist to a file.
  */
 public class RepositorioNoticiasEnMemoria implements RepositorioNoticias {
 
+    /** The stored news, in creation order. */
     protected final List<Noticia> noticias = new ArrayList<>();
     private int siguienteNoticia = 1;
     private int siguienteComentario = 1;
 
-    /** Se llama despues de cada cambio (la version en archivo guarda aqui). */
+    /**
+     * Runs after every change; the file version stores the news here.
+     *
+     * @throws PersistenciaException if the change cannot be stored
+     */
     protected void alCambiar() throws PersistenciaException {
-        // en memoria no hay nada que guardar
+        // Nothing to store in memory.
     }
 
     private static Comparator<Noticia> masRecientePrimero() {
@@ -66,7 +72,7 @@ public class RepositorioNoticiasEnMemoria implements RepositorioNoticias {
     public void insertarComentario(int idNoticia, Comentario comentario) throws PersistenciaException {
         noticias.forEach(n -> n.getComentarios().forEach(c -> siguienteComentario = Math.max(siguienteComentario, c.getId() + 1)));
         comentario.setId(siguienteComentario++);
-        // Igual que en la base de datos (llave foranea): comentar una noticia que no existe es un error.
+        // As with the database foreign key, commenting on a missing news item is an error.
         buscar(idNoticia).orElseThrow(() -> new PersistenciaException("La noticia " + idNoticia + " no existe.", null)).getComentarios().add(comentario);
         alCambiar();
     }

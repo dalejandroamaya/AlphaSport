@@ -3,7 +3,7 @@ package alphasport.persistence;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Fotos solo en memoria (se pierden al cerrar). La usan las pruebas automaticas. */
+/** In-memory {@link RepositorioFotos} for the automated tests; photos are lost on exit. */
 public class RepositorioFotosEnMemoria implements RepositorioFotos {
 
     private final Map<String, byte[]> fotos = new HashMap<>();

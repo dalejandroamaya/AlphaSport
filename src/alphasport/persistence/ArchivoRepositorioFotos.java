@@ -6,14 +6,19 @@ import java.nio.file.Path;
 import java.util.UUID;
 
 /**
- * Fotos de jugadores y escudos en la carpeta datos/imagenes (la misma de las fotos de noticias).
- * Al quitar una foto no se borra el archivo: puede seguir en uso por un campeonato del historial
- * que copio el mismo equipo.
+ * {@link RepositorioFotos} that keeps player photos and crests in {@code datos/imagenes}, the same folder as the
+ * news images. Removing a photo does not delete the file, since a history championship that copied the same team
+ * may still use it.
  */
 public class ArchivoRepositorioFotos implements RepositorioFotos {
 
     private final Path carpeta;
 
+    /**
+     * Creates the repository.
+     *
+     * @param carpetaDatos data folder
+     */
     public ArchivoRepositorioFotos(Path carpetaDatos) {
         this.carpeta = carpetaDatos.resolve("imagenes");
     }
@@ -37,7 +42,8 @@ public class ArchivoRepositorioFotos implements RepositorioFotos {
         }
         Path ruta = carpeta.resolve(nombre).normalize();
         if (!ruta.startsWith(carpeta.normalize()) || !Files.isRegularFile(ruta)) {
-            return null; // nada de «../» ni archivos que no existen
+            // No «../» paths and no missing files.
+            return null;
         }
         try {
             return Files.readAllBytes(ruta);
